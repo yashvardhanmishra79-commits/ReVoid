@@ -69,6 +69,11 @@ rate limiting. JSON and URL-encoded bodies are limited to 10 KB.
 - Public registration always creates USER role.
 - Super Admin provisioning is CLI-only and refuses existing accounts.
 - Email provider is disabled by default.
+- Resend HTTP delivery is supported through `EMAIL_PROVIDER=resend`.
+- Email delivery failures are logged without tokens or personal data.
+- Resend requests use an idempotency key to reduce duplicate delivery on retry.
+- Registration and forgot-password paths use dummy Argon2/database work and
+  fixed minimum elapsed-time work. Perfect constant-time behavior is not claimed.
 - Logout increments the per-user authentication session version, invalidating all
   JWT sessions for that user.
 - Password change and password reset also increment the session version.
@@ -109,6 +114,13 @@ configuration. Do not guess Render's proxy hop count.
 
 Rate limiting is in-memory and per-process. IP-only limits can be bypassed by
 distributed IPs. Login keying also uses the normalized identifier when available.
+
+## Email delivery limitations
+
+`EMAIL_PROVIDER=disabled` performs no delivery. `EMAIL_PROVIDER=resend` requires
+`EMAIL_API_KEY` and a verified `EMAIL_FROM`. Delivery failures are safe and
+generic to authentication flows. A real provider account and sender verification
+are required for external delivery verification.
 
 ## Production readiness
 

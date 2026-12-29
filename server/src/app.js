@@ -10,6 +10,8 @@ import authRoutes from './routes/authRoutes.js'
 import adminRoutes from './routes/adminRoutes.js'
 import healthRoutes from './routes/healthRoutes.js'
 import userRoutes from './routes/userRoutes.js'
+import tournamentRoutes from './routes/tournamentRoutes.js'
+import leaderboardRoutes from './routes/leaderboardRoutes.js'
 
 const app = express()
 
@@ -40,6 +42,8 @@ app.use('/api/v1', healthRoutes)
 app.use('/api/v1/auth', authRoutes)
 app.use('/api/v1/admin', adminRoutes)
 app.use('/api/v1/users', userRoutes)
+app.use('/api/v1/tournaments', tournamentRoutes)
+app.use('/api/v1/leaderboards', leaderboardRoutes)
 
 app.use(notFound)
 app.use(errorHandler)

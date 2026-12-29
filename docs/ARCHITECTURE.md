@@ -88,6 +88,12 @@ accessible.
 - Password reset token consumption is atomic.
 - Email verification policy is enforced in authenticate.
 - CSRF tokens are expiring and session-version bound for authenticated routes.
+- Tournament domain uses Tournament, TournamentRegistration, Match,
+  MatchResult and AuditLog models.
+- Public tournament routes use real database data.
+- Super Admin tournament routes require database-backed role authorization.
+- Tournament registration supports SOLO, DUO, SQUAD and CLASH_SQUAD.
+- FFI/FFM compatibility is stored per tournament as FFI, FFM or BOTH.
 - Dashboard is authenticated-only.
 - Admin is SUPER_ADMIN-only in frontend routing and backend role middleware.
 - `/api/v1/admin/me` is a real role-authorized backend endpoint.

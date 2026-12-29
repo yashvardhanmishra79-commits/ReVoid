@@ -99,6 +99,12 @@ export function Navbar() {
               >
                 Profile
               </NavLink>
+              <NavLink
+                to="/my-tournaments"
+                className="text-sm font-medium text-[#C4B5FD] hover:text-[#F5F3FF]"
+              >
+                My tournaments
+              </NavLink>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -179,6 +185,13 @@ export function Navbar() {
                   className="min-h-11 py-3 text-sm font-medium text-[#C4B5FD]"
                 >
                   Profile
+                </NavLink>
+                <NavLink
+                  to="/my-tournaments"
+                  onClick={closeMenu}
+                  className="min-h-11 py-3 text-sm font-medium text-[#C4B5FD]"
+                >
+                  My tournaments
                 </NavLink>
                 <button
                   type="button"

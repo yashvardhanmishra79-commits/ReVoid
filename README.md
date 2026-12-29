@@ -273,6 +273,19 @@ automation but can leak through shell history/process inspection.
 token architecture exists, but email delivery is not operational until a real
 provider is configured and tested.
 
+Transactional email supports the Resend HTTP provider. Set:
+
+- `EMAIL_PROVIDER=resend`
+- `EMAIL_API_KEY=<Resend API key>`
+- `EMAIL_FROM=<verified sender>`
+- `EMAIL_REPLY_TO=<optional reply-to>`
+- `EMAIL_API_URL=https://api.resend.com/emails`
+
+The default `EMAIL_PROVIDER=disabled` performs no delivery. When Resend is
+configured, verification and reset emails are delivered with an idempotency key.
+Delivery failures are logged without tokens or personal data and return a safe
+false result to the authentication flow.
+
 When `REQUIRE_EMAIL_VERIFICATION=true`, existing JWTs are checked in authentication
 middleware. Unverified users are allowed only on session restoration, logout,
 password change and verification-request endpoints required to complete
@@ -283,6 +296,27 @@ verification. Protected application endpoints remain blocked.
 Logout requires authentication and increments `authSessionVersion`. This invalidates
 all JWT sessions for that user, including copied JWTs. Password change and reset
 also increment the version. Browser cookie clearing alone is not revocation.
+
+## Tournament platform status
+
+The frontend and backend now support:
+
+- Public tournament discovery, filtering and detail pages
+- Tournament registration and cancellation
+- Solo, duo, squad and Clash Squad team-member validation
+- Match schedules and recorded results
+- Tournament and global leaderboards
+- Public player profiles and statistics
+- Player dashboard and my-tournaments
+- Super Admin tournament CRUD
+- Match creation and result entry
+- Participant status management
+- User role/status management
+- Audit log viewing
+
+FFI/FFM compatibility remains configurable per tournament. One account has one
+unified player profile. Payment collection and payouts remain intentionally
+unsupported until legal/regulatory approval.
 
 ## Development roadmap
 

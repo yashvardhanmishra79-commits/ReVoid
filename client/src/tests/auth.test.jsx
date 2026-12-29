@@ -287,7 +287,7 @@ describe('authentication routes', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText('Own the arena.')).toBeTruthy()
+      expect(screen.getByText('Access denied')).toBeTruthy()
     })
   })
 

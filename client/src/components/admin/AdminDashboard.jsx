@@ -1,0 +1,612 @@
+import { useEffect, useState } from 'react'
+import { getApiErrorMessage } from '../../services/api.js'
+import {
+  createMatch,
+  createTournament,
+  deleteTournament,
+  getAdminAudit,
+  getAdminOverview,
+  getAdminUsers,
+  getTournamentRegistrations,
+  getTournaments,
+  saveMatchResults,
+  updateAdminUserRole,
+  updateAdminUserStatus,
+  updateRegistrationStatus,
+  updateTournament,
+} from '../../services/tournamentApi.js'
+
+export function AdminDashboard() {
+  const [tab, setTab] = useState('overview')
+  const [overview, setOverview] = useState(null)
+  const [tournaments, setTournaments] = useState([])
+  const [users, setUsers] = useState([])
+  const [audit, setAudit] = useState([])
+  const [participants, setParticipants] = useState([])
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [form, setForm] = useState({
+    title: '',
+    slug: '',
+    description: '',
+    gameCompatibility: 'FFI',
+    mode: 'SOLO',
+    status: 'DRAFT',
+    startAt: '',
+    registrationEndsAt: '',
+    maxParticipants: 64,
+    entryFee: 0,
+    rules: '',
+  })
+  const [matchForm, setMatchForm] = useState({
+    tournamentId: '',
+    stage: 'Main Stage',
+    matchNumber: 1,
+    scheduledAt: '',
+  })
+  const [resultForm, setResultForm] = useState({
+    matchId: '',
+    registrationId: '',
+    placement: 1,
+    kills: 0,
+    points: 0,
+  })
+
+  async function loadOverview() {
+    setLoading(true)
+    setError('')
+    try {
+      setOverview(await getAdminOverview())
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to load overview'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function loadTournaments() {
+    setLoading(true)
+    setError('')
+    try {
+      setTournaments(await getTournaments())
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to load tournaments'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function loadUsers() {
+    setLoading(true)
+    setError('')
+    try {
+      setUsers(await getAdminUsers())
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to load users'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function loadAudit() {
+    setLoading(true)
+    setError('')
+    try {
+      setAudit(await getAdminAudit())
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to load audit log'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (tab === 'overview') {
+        void loadOverview()
+      } else if (tab === 'tournaments') {
+        void loadTournaments()
+      } else if (tab === 'users') {
+        void loadUsers()
+      } else if (tab === 'audit') {
+        void loadAudit()
+      }
+    }, 0)
+
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [tab])
+
+  function updateForm(event) {
+    setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
+  }
+
+  async function submitTournament(event) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+    setLoading(true)
+    try {
+      await createTournament({
+        ...form,
+        maxParticipants: Number(form.maxParticipants),
+        entryFee: Number(form.entryFee),
+        startAt: new Date(form.startAt).toISOString(),
+        registrationEndsAt: new Date(form.registrationEndsAt).toISOString(),
+      })
+      setSuccess('Tournament created.')
+      await loadTournaments()
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to create tournament'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function editTournament(tournament) {
+    setError('')
+    setSuccess('')
+    try {
+      await updateTournament(tournament.id, {
+        title: tournament.title,
+        description: tournament.description,
+        status: tournament.status === 'DRAFT' ? 'UPCOMING' : tournament.status,
+      })
+      setSuccess('Tournament updated.')
+      await loadTournaments()
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to update tournament'))
+    }
+  }
+
+  async function removeTournament(tournament) {
+    if (!window.confirm(`Delete ${tournament.title}?`)) {
+      return
+    }
+    setError('')
+    setSuccess('')
+    try {
+      await deleteTournament(tournament.id)
+      setSuccess('Tournament deleted.')
+      await loadTournaments()
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to delete tournament'))
+    }
+  }
+
+  async function loadParticipants(tournamentId) {
+    setError('')
+    try {
+      setParticipants(await getTournamentRegistrations(tournamentId))
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to load participants'))
+    }
+  }
+
+  async function changeRegistration(registrationId, status) {
+    setError('')
+    try {
+      await updateRegistrationStatus(registrationId, status)
+      setParticipants((current) =>
+        current.map((participant) =>
+          participant.id === registrationId ? { ...participant, status } : participant,
+        ),
+      )
+      setSuccess('Participant status updated.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to update participant'))
+    }
+  }
+
+  async function submitMatch(event) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+    try {
+      await createMatch(matchForm.tournamentId, {
+        stage: matchForm.stage,
+        matchNumber: Number(matchForm.matchNumber),
+        scheduledAt: new Date(matchForm.scheduledAt).toISOString(),
+      })
+      setSuccess('Match created.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to create match'))
+    }
+  }
+
+  async function submitResult(event) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+    try {
+      await saveMatchResults(resultForm.matchId, [
+        {
+          registrationId: resultForm.registrationId,
+          placement: Number(resultForm.placement),
+          kills: Number(resultForm.kills),
+          points: Number(resultForm.points),
+        },
+      ])
+      setSuccess('Match result saved.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to save result'))
+    }
+  }
+
+  async function changeRole(id, role) {
+    setError('')
+    try {
+      await updateAdminUserRole(id, role)
+      setUsers((current) =>
+        current.map((account) => (account.id === id ? { ...account, role } : account)),
+      )
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to update role'))
+    }
+  }
+
+  async function changeStatus(id, isActive) {
+    setError('')
+    try {
+      await updateAdminUserStatus(id, isActive)
+      setUsers((current) =>
+        current.map((account) => (account.id === id ? { ...account, isActive } : account)),
+      )
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to update status'))
+    }
+  }
+
+  return (
+    <div>
+      <div className="mb-6 flex flex-wrap gap-2">
+        {['overview', 'tournaments', 'users', 'audit', 'matches'].map((name) => (
+          <button
+            key={name}
+            type="button"
+            onClick={() => setTab(name)}
+            className={`min-h-11 rounded-xl border px-4 py-2 text-sm ${tab === name ? 'border-[#8B5CF6] bg-[#8B5CF6]/15 text-[#C4B5FD]' : 'border-[#272733] text-[#A1A1AA]'}`}
+          >
+            {name[0].toUpperCase() + name.slice(1)}
+          </button>
+        ))}
+      </div>
+      {error ? (
+        <p role="alert" className="mb-5 text-[#FCA5A5]">
+          {error}
+        </p>
+      ) : null}
+      {success ? (
+        <p role="status" className="mb-5 text-[#C4B5FD]">
+          {success}
+        </p>
+      ) : null}
+      {loading ? (
+        <p role="status" className="text-[#A1A1AA]">
+          Loading…
+        </p>
+      ) : null}
+      {tab === 'overview' && overview ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Object.entries(overview).map(([label, value]) => (
+            <div key={label} className="card-border rounded-2xl p-5">
+              <p className="text-xs uppercase tracking-wider text-[#A1A1AA]">{label}</p>
+              <p className="mt-3 text-3xl font-semibold">{value}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {tab === 'tournaments' ? (
+        <div className="grid gap-6 lg:grid-cols-[1fr_0.85fr]">
+          <div className="space-y-4">
+            {tournaments.map((tournament) => (
+              <div key={tournament.id} className="card-border rounded-2xl p-5">
+                <h2 className="text-lg font-semibold">{tournament.title}</h2>
+                <p className="mt-2 text-sm text-[#A1A1AA]">
+                  {tournament.status} · {tournament.mode} · {tournament.gameCompatibility}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => editTournament(tournament)}
+                    className="min-h-11 rounded-xl border border-[#8B5CF6]/50 px-4 text-sm text-[#C4B5FD]"
+                  >
+                    Edit status
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeTournament(tournament)}
+                    className="min-h-11 rounded-xl border border-[#FCA5A5]/40 px-4 text-sm text-[#FCA5A5]"
+                  >
+                    Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => loadParticipants(tournament.id)}
+                    className="min-h-11 rounded-xl border border-[#272733] px-4 text-sm text-[#A1A1AA]"
+                  >
+                    Participants
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <form
+            onSubmit={submitTournament}
+            className="card-border space-y-4 rounded-2xl p-5 sm:p-6"
+          >
+            <h2 className="text-xl font-semibold">Create tournament</h2>
+            {['title', 'slug', 'description', 'rules'].map((name) => (
+              <label key={name} className="block text-sm text-[#A1A1AA]">
+                {name}
+                {name === 'description' || name === 'rules' ? (
+                  <textarea
+                    name={name}
+                    value={form[name]}
+                    onChange={updateForm}
+                    className="mt-2 min-h-24 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 py-3 text-[#F5F3FF]"
+                  />
+                ) : (
+                  <input
+                    name={name}
+                    value={form[name]}
+                    onChange={updateForm}
+                    className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+                  />
+                )}
+              </label>
+            ))}
+            <select
+              name="gameCompatibility"
+              value={form.gameCompatibility}
+              onChange={updateForm}
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            >
+              <option>FFI</option>
+              <option>FFM</option>
+              <option>BOTH</option>
+            </select>
+            <select
+              name="mode"
+              value={form.mode}
+              onChange={updateForm}
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            >
+              <option>SOLO</option>
+              <option>DUO</option>
+              <option>SQUAD</option>
+              <option>CLASH_SQUAD</option>
+            </select>
+            <select
+              name="status"
+              value={form.status}
+              onChange={updateForm}
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            >
+              <option>DRAFT</option>
+              <option>UPCOMING</option>
+              <option>REGISTRATION_OPEN</option>
+              <option>ONGOING</option>
+              <option>COMPLETED</option>
+              <option>CANCELLED</option>
+            </select>
+            <input
+              name="startAt"
+              type="datetime-local"
+              value={form.startAt}
+              onChange={updateForm}
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              name="registrationEndsAt"
+              type="datetime-local"
+              value={form.registrationEndsAt}
+              onChange={updateForm}
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              name="maxParticipants"
+              type="number"
+              value={form.maxParticipants}
+              onChange={updateForm}
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              name="entryFee"
+              type="number"
+              value={form.entryFee}
+              onChange={updateForm}
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              Create tournament
+            </button>
+          </form>
+          {participants.length ? (
+            <div className="card-border rounded-2xl p-5 lg:col-span-2">
+              <h2 className="text-xl font-semibold">Participants</h2>
+              <div className="mt-4 space-y-3">
+                {participants.map((participant) => (
+                  <div
+                    key={participant.id}
+                    className="flex flex-wrap items-center justify-between gap-3 border-b border-[#272733] pb-3"
+                  >
+                    <span>{participant.user?.displayName || participant.user?.username}</span>
+                    <select
+                      value={participant.status}
+                      onChange={(event) => changeRegistration(participant.id, event.target.value)}
+                      className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-3 text-sm text-[#F5F3FF]"
+                    >
+                      <option>REGISTERED</option>
+                      <option>WAITLISTED</option>
+                      <option>CANCELLED</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {tab === 'users' ? (
+        <div className="card-border overflow-x-auto rounded-2xl">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-[#272733] text-[#A1A1AA]">
+                <th className="p-4">User</th>
+                <th>Role</th>
+                <th>Active</th>
+                <th>Verified</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((account) => (
+                <tr key={account.id} className="border-b border-[#272733] last:border-0">
+                  <td className="p-4">
+                    <p className="font-medium">{account.username}</p>
+                    <p className="text-xs text-[#A1A1AA]">{account.email}</p>
+                  </td>
+                  <td>
+                    <select
+                      value={account.role}
+                      onChange={(event) => changeRole(account.id, event.target.value)}
+                      className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-3"
+                    >
+                      <option>USER</option>
+                      <option>SUPER_ADMIN</option>
+                    </select>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      onClick={() => changeStatus(account.id, !account.isActive)}
+                      className="min-h-11 rounded-xl border border-[#272733] px-3"
+                    >
+                      {account.isActive ? 'Active' : 'Inactive'}
+                    </button>
+                  </td>
+                  <td className="p-4">{account.isEmailVerified ? 'Yes' : 'No'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {tab === 'audit' ? (
+        <div className="card-border rounded-2xl p-5">
+          {audit.map((log) => (
+            <div key={log.id} className="border-b border-[#272733] py-4 last:border-0">
+              <p className="font-medium">{log.action}</p>
+              <p className="mt-1 text-sm text-[#A1A1AA]">
+                {log.actor} · {log.targetType} · {new Date(log.createdAt).toLocaleString()}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {tab === 'matches' ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <form onSubmit={submitMatch} className="card-border space-y-4 rounded-2xl p-5 sm:p-6">
+            <h2 className="text-xl font-semibold">Create match</h2>
+            <input
+              value={matchForm.tournamentId}
+              onChange={(event) =>
+                setMatchForm((current) => ({ ...current, tournamentId: event.target.value }))
+              }
+              placeholder="Tournament ID"
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              value={matchForm.stage}
+              onChange={(event) =>
+                setMatchForm((current) => ({ ...current, stage: event.target.value }))
+              }
+              placeholder="Stage"
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              type="number"
+              value={matchForm.matchNumber}
+              onChange={(event) =>
+                setMatchForm((current) => ({ ...current, matchNumber: event.target.value }))
+              }
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              type="datetime-local"
+              value={matchForm.scheduledAt}
+              onChange={(event) =>
+                setMatchForm((current) => ({ ...current, scheduledAt: event.target.value }))
+              }
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <button
+              type="submit"
+              className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white"
+            >
+              Create match
+            </button>
+          </form>
+          <form onSubmit={submitResult} className="card-border space-y-4 rounded-2xl p-5 sm:p-6">
+            <h2 className="text-xl font-semibold">Save match result</h2>
+            <input
+              value={resultForm.matchId}
+              onChange={(event) =>
+                setResultForm((current) => ({ ...current, matchId: event.target.value }))
+              }
+              placeholder="Match ID"
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              value={resultForm.registrationId}
+              onChange={(event) =>
+                setResultForm((current) => ({ ...current, registrationId: event.target.value }))
+              }
+              placeholder="Registration ID"
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              type="number"
+              value={resultForm.placement}
+              onChange={(event) =>
+                setResultForm((current) => ({ ...current, placement: event.target.value }))
+              }
+              placeholder="Placement"
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              type="number"
+              value={resultForm.kills}
+              onChange={(event) =>
+                setResultForm((current) => ({ ...current, kills: event.target.value }))
+              }
+              placeholder="Kills"
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <input
+              type="number"
+              value={resultForm.points}
+              onChange={(event) =>
+                setResultForm((current) => ({ ...current, points: event.target.value }))
+              }
+              placeholder="Points"
+              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+            />
+            <button
+              type="submit"
+              className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white"
+            >
+              Save result
+            </button>
+          </form>
+        </div>
+      ) : null}
+    </div>
+  )
+}

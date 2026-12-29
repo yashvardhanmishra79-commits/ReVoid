@@ -1,0 +1,292 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { FormAlert } from '../components/auth/FormAlert.jsx'
+import { FormField } from '../components/auth/FormField.jsx'
+import { PageShell } from '../components/common/PageShell.jsx'
+import { useAuth } from '../hooks/useAuth.js'
+import { getApiErrorMessage } from '../services/api.js'
+import {
+  cancelTournamentRegistration,
+  getTournament,
+  getTournamentLeaderboard,
+  getTournamentMatches,
+  getTournamentRegistrations,
+  registerForTournament,
+} from '../services/tournamentApi.js'
+
+export default function TournamentDetail() {
+  const { slug } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const [tournament, setTournament] = useState(null)
+  const [participants, setParticipants] = useState([])
+  const [matches, setMatches] = useState([])
+  const [standings, setStandings] = useState([])
+  const [teamName, setTeamName] = useState('')
+  const [teamMembers, setTeamMembers] = useState('')
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    let active = true
+
+    async function load() {
+      setLoading(true)
+      setError('')
+
+      try {
+        const data = await getTournament(slug)
+        if (!active) {
+          return
+        }
+        setTournament(data)
+        const [participantData, matchData, standingData] = await Promise.all([
+          getTournamentRegistrations(data.id),
+          getTournamentMatches(data.id),
+          getTournamentLeaderboard(data.id),
+        ])
+        if (active) {
+          setParticipants(participantData)
+          setMatches(matchData)
+          setStandings(standingData)
+        }
+      } catch (requestError) {
+        if (active) {
+          setError(getApiErrorMessage(requestError, 'Unable to load tournament'))
+        }
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    }
+
+    void load()
+
+    return () => {
+      active = false
+    }
+  }, [slug])
+
+  async function register(event) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+
+    if (!user) {
+      navigate('/login', { state: { from: { pathname: `/tournaments/${slug}` } } })
+      return
+    }
+
+    setSubmitting(true)
+
+    try {
+      await registerForTournament(tournament.id, {
+        teamName: teamName || undefined,
+        teamMembers: teamMembers
+          .split(',')
+          .map((member) => member.trim().toLowerCase())
+          .filter(Boolean),
+      })
+      setSuccess('Tournament registration submitted.')
+      const participantData = await getTournamentRegistrations(tournament.id)
+      setParticipants(participantData)
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to register'))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function cancelRegistration() {
+    setError('')
+    setSuccess('')
+
+    try {
+      await cancelTournamentRegistration(tournament.id)
+      setSuccess('Registration cancelled.')
+      const participantData = await getTournamentRegistrations(tournament.id)
+      setParticipants(participantData)
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to cancel registration'))
+    }
+  }
+
+  if (loading) {
+    return (
+      <PageShell eyebrow="Tournament" title="Loading tournament…">
+        <p role="status" />
+      </PageShell>
+    )
+  }
+
+  if (error && !tournament) {
+    return (
+      <PageShell eyebrow="Tournament" title="Tournament unavailable">
+        <FormAlert>{error}</FormAlert>
+      </PageShell>
+    )
+  }
+
+  const isRegistered = participants.some(
+    (participant) => participant.user?.username === user?.username,
+  )
+
+  return (
+    <PageShell
+      eyebrow={tournament.gameCompatibility}
+      title={tournament.title}
+      description={tournament.description}
+    >
+      <div className="grid gap-6 lg:grid-cols-[1fr_0.75fr]">
+        <div className="space-y-6">
+          <div className="card-border rounded-2xl p-5 sm:p-6">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-[#A1A1AA]">Mode</p>
+                <p className="mt-1 font-medium">{tournament.mode}</p>
+              </div>
+              <div>
+                <p className="text-xs text-[#A1A1AA]">Status</p>
+                <p className="mt-1 font-medium">{tournament.status}</p>
+              </div>
+              <div>
+                <p className="text-xs text-[#A1A1AA]">Starts</p>
+                <p className="mt-1 font-medium">{new Date(tournament.startAt).toLocaleString()}</p>
+              </div>
+              <div>
+                <p className="text-xs text-[#A1A1AA]">Registration ends</p>
+                <p className="mt-1 font-medium">
+                  {new Date(tournament.registrationEndsAt).toLocaleString()}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-[#A1A1AA]">Capacity</p>
+                <p className="mt-1 font-medium">{tournament.maxParticipants}</p>
+              </div>
+              <div>
+                <p className="text-xs text-[#A1A1AA]">Entry fee</p>
+                <p className="mt-1 font-medium">
+                  {tournament.entryFee > 0 ? 'Payment required' : 'Free'}
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="card-border rounded-2xl p-5 sm:p-6">
+            <h2 className="text-xl font-semibold">Rules</h2>
+            <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-[#A1A1AA]">
+              {tournament.rules || 'No rules have been published.'}
+            </p>
+          </div>
+          <div className="card-border rounded-2xl p-5 sm:p-6">
+            <h2 className="text-xl font-semibold">Match schedule</h2>
+            <div className="mt-4 space-y-3">
+              {matches.length === 0 ? (
+                <p className="text-sm text-[#A1A1AA]">No matches scheduled.</p>
+              ) : null}
+              {matches.map((match) => (
+                <div key={match.id} className="rounded-xl border border-[#272733] p-4">
+                  <p className="font-medium">
+                    {match.stage} — Match {match.matchNumber}
+                  </p>
+                  <p className="mt-2 text-sm text-[#A1A1AA]">
+                    {new Date(match.scheduledAt).toLocaleString()} · {match.status}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <aside className="space-y-6">
+          <div className="card-border rounded-2xl p-5 sm:p-6">
+            <h2 className="text-xl font-semibold">Registration</h2>
+            {error ? (
+              <div className="mt-4">
+                <FormAlert>{error}</FormAlert>
+              </div>
+            ) : null}
+            {success ? (
+              <div className="mt-4">
+                <FormAlert type="success">{success}</FormAlert>
+              </div>
+            ) : null}
+            {isRegistered ? (
+              <button
+                type="button"
+                onClick={cancelRegistration}
+                className="mt-5 min-h-11 rounded-xl border border-[#FCA5A5]/40 px-5 py-3 text-sm font-semibold text-[#FCA5A5]"
+              >
+                Cancel registration
+              </button>
+            ) : (
+              <form onSubmit={register} className="mt-5 space-y-4">
+                {tournament.mode !== 'SOLO' ? (
+                  <>
+                    <FormField
+                      id="team-name"
+                      label="Team name"
+                      value={teamName}
+                      onChange={(event) => setTeamName(event.target.value)}
+                    />
+                    <FormField
+                      id="team-members"
+                      label="Teammate usernames"
+                      value={teamMembers}
+                      onChange={(event) => setTeamMembers(event.target.value)}
+                      hint="Comma-separated existing usernames."
+                    />
+                  </>
+                ) : null}
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {submitting ? 'Registering…' : 'Register'}
+                </button>
+              </form>
+            )}
+          </div>
+          <div className="card-border rounded-2xl p-5 sm:p-6">
+            <h2 className="text-xl font-semibold">Standings</h2>
+            <div className="mt-4 space-y-3">
+              {standings.length === 0 ? (
+                <p className="text-sm text-[#A1A1AA]">No results yet.</p>
+              ) : null}
+              {standings.slice(0, 10).map((row) => (
+                <div
+                  key={row.registrationId}
+                  className="flex items-center justify-between border-b border-[#272733] pb-3 text-sm"
+                >
+                  <span>
+                    {row.rank}. {row.displayName}
+                  </span>
+                  <span className="text-[#C4B5FD]">{row.points} pts</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="card-border rounded-2xl p-5 sm:p-6">
+            <h2 className="text-xl font-semibold">Participants</h2>
+            <div className="mt-4 space-y-2">
+              {participants.length === 0 ? (
+                <p className="text-sm text-[#A1A1AA]">No participants yet.</p>
+              ) : null}
+              {participants.slice(0, 20).map((participant) => (
+                <Link
+                  key={participant.id}
+                  to={`/players/${participant.user?.username}`}
+                  className="block text-sm text-[#C4B5FD]"
+                >
+                  {participant.user?.displayName || participant.user?.username}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </aside>
+      </div>
+    </PageShell>
+  )
+}

@@ -1,0 +1,103 @@
+import { Router } from 'express'
+import {
+  cancel,
+  create,
+  createMatchController,
+  dashboard,
+  detail,
+  leaderboard,
+  list,
+  matches,
+  myTournaments,
+  publicPlayer,
+  register,
+  registrations,
+  remove,
+  saveResults,
+  update,
+  updateMatchController,
+  updateRegistration,
+} from '../controllers/tournamentController.js'
+import { authenticate } from '../middleware/authenticate.js'
+import { requireCsrf } from '../middleware/requireCsrf.js'
+import { requireRole } from '../middleware/requireRole.js'
+import { validateRequest } from '../middleware/validateRequest.js'
+import {
+  createMatchSchema,
+  createTournamentSchema,
+  matchResultsSchema,
+  registerTournamentSchema,
+  updateMatchSchema,
+  updateTournamentSchema,
+  updateRegistrationStatusSchema,
+} from '../validators/tournamentValidators.js'
+
+const router = Router()
+
+router.get('/', list)
+router.get('/player/:username', publicPlayer)
+router.get('/dashboard/me', authenticate, dashboard)
+router.get('/my-tournaments', authenticate, myTournaments)
+router.get('/:slug', detail)
+router.get('/:id/registrations', registrations)
+router.get('/:id/matches', matches)
+router.get('/:id/leaderboard', leaderboard)
+router.post(
+  '/:id/register',
+  authenticate,
+  requireCsrf,
+  validateRequest(registerTournamentSchema),
+  register,
+)
+router.patch(
+  '/admin/registrations/:id/status',
+  authenticate,
+  requireRole('SUPER_ADMIN'),
+  requireCsrf,
+  validateRequest(updateRegistrationStatusSchema),
+  updateRegistration,
+)
+router.delete('/:id/register', authenticate, requireCsrf, cancel)
+router.post(
+  '/admin',
+  authenticate,
+  requireRole('SUPER_ADMIN'),
+  requireCsrf,
+  validateRequest(createTournamentSchema),
+  create,
+)
+router.patch(
+  '/admin/:id',
+  authenticate,
+  requireRole('SUPER_ADMIN'),
+  requireCsrf,
+  validateRequest(updateTournamentSchema),
+  update,
+)
+router.delete('/admin/:id', authenticate, requireRole('SUPER_ADMIN'), requireCsrf, remove)
+router.post(
+  '/admin/:id/matches',
+  authenticate,
+  requireRole('SUPER_ADMIN'),
+  requireCsrf,
+  validateRequest(createMatchSchema),
+  createMatchController,
+)
+router.patch(
+  '/admin/matches/:id',
+  authenticate,
+  requireRole('SUPER_ADMIN'),
+  requireCsrf,
+  validateRequest(updateMatchSchema),
+  updateMatchController,
+)
+router.post(
+  '/admin/matches/:id/results',
+  authenticate,
+  requireRole('SUPER_ADMIN'),
+  requireCsrf,
+  validateRequest(matchResultsSchema),
+  saveResults,
+)
+
+export default router

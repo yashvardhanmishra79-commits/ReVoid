@@ -98,6 +98,35 @@ Duplicate registration attempts return a generic HTTP 201 response without
 creating an auth session. This intentionally avoids a direct status-based
 existence oracle, but duplicate UX feedback is generic.
 
+## Tournament endpoints
+
+- `GET /api/v1/tournaments`
+- `GET /api/v1/tournaments/:slug`
+- `GET /api/v1/tournaments/:id/registrations`
+- `GET /api/v1/tournaments/:id/matches`
+- `GET /api/v1/tournaments/:id/leaderboard`
+- `POST /api/v1/tournaments/:id/register`
+- `DELETE /api/v1/tournaments/:id/register`
+- `GET /api/v1/tournaments/my-tournaments`
+- `GET /api/v1/tournaments/dashboard/me`
+- `GET /api/v1/tournaments/player/:username`
+- `GET /api/v1/leaderboards`
+
+## Super Admin tournament endpoints
+
+- `POST /api/v1/tournaments/admin`
+- `PATCH /api/v1/tournaments/admin/:id`
+- `DELETE /api/v1/tournaments/admin/:id`
+- `POST /api/v1/tournaments/admin/:id/matches`
+- `PATCH /api/v1/tournaments/admin/matches/:id`
+- `POST /api/v1/tournaments/admin/matches/:id/results`
+- `PATCH /api/v1/tournaments/admin/registrations/:id/status`
+- `GET /api/v1/admin/overview`
+- `GET /api/v1/admin/users`
+- `PATCH /api/v1/admin/users/:id/role`
+- `PATCH /api/v1/admin/users/:id/status`
+- `GET /api/v1/admin/audit`
+
 ### Profile and password
 
 - `PATCH /api/v1/users/me`

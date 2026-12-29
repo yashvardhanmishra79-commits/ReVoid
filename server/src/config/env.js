@@ -193,16 +193,31 @@ export const environmentSchema = z
       .regex(/^[A-Za-z0-9-]+$/, 'Header name contains unsupported characters')
       .default('x-csrf-token'),
     REQUIRE_EMAIL_VERIFICATION: booleanSchema.default('false'),
-    EMAIL_PROVIDER: z.literal('disabled').default('disabled'),
+    EMAIL_PROVIDER: z.enum(['disabled', 'resend']).default('disabled'),
     EMAIL_FROM: z.string().trim().email().default('noreply@revoid.local'),
-    EMAIL_API_KEY: z.string().trim().optional(),
+    EMAIL_API_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().trim().optional(),
+    ),
     EMAIL_API_URL: optionalUrlSchema,
     PASSWORD_RESET_URL: urlSchema.default('http://localhost:5173/reset-password'),
     EMAIL_VERIFICATION_URL: urlSchema.default('http://localhost:5173/verify-email'),
+    EMAIL_REPLY_TO: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().trim().email().optional(),
+    ),
     PASSWORD_RESET_TOKEN_TTL_MS: z.coerce.number().int().positive().default(3_600_000),
     EMAIL_VERIFICATION_TOKEN_TTL_MS: z.coerce.number().int().positive().default(86_400_000),
   })
   .superRefine((value, context) => {
+    if (value.EMAIL_PROVIDER === 'resend' && !value.EMAIL_API_KEY) {
+      context.addIssue({
+        code: 'custom',
+        path: ['EMAIL_API_KEY'],
+        message: 'EMAIL_API_KEY is required when EMAIL_PROVIDER=resend',
+      })
+    }
+
     if ((value.AUTH_COOKIE_DOMAIN || value.CSRF_COOKIE_DOMAIN) && !value.ALLOW_COOKIE_DOMAIN) {
       context.addIssue({
         code: 'custom',

@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { PageShell } from '../components/common/PageShell.jsx'
-import { useAuth } from '../hooks/useAuth.js'
 import { getAdminSession } from '../services/authApi.js'
 import { getApiErrorMessage } from '../services/api.js'
+import { AdminDashboard } from '../components/admin/AdminDashboard.jsx'
 
 export default function Admin() {
-  const { user } = useAuth()
   const [status, setStatus] = useState('loading')
   const [message, setMessage] = useState('')
 
@@ -46,14 +45,7 @@ export default function Admin() {
             Verifying Super Admin access…
           </p>
         ) : null}
-        {status === 'success' ? (
-          <div className="space-y-3">
-            <p className="text-sm text-[#C4B5FD]">{message}</p>
-            <p className="text-sm text-[#A1A1AA]">
-              Signed in as {user?.username ?? 'Super Admin'}.
-            </p>
-          </div>
-        ) : null}
+        {status === 'success' ? <AdminDashboard /> : null}
         {status === 'error' ? (
           <p role="alert" className="text-sm text-[#FCA5A5]">
             {message}

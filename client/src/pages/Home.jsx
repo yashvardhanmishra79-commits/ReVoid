@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ModeCard } from '../components/ui/ModeCard.jsx'
 import { SectionHeading } from '../components/ui/SectionHeading.jsx'
 import { TournamentCard } from '../components/ui/TournamentCard.jsx'
+import { getGlobalLeaderboard, getTournaments } from '../services/tournamentApi.js'
 
 const modes = [
   {
@@ -31,31 +32,39 @@ const modes = [
   },
 ]
 
-const tournaments = [
-  {
-    title: 'Violet Open — Solo',
-    mode: 'FFI',
-    slots: '48 / 64',
-    date: '18 Jan',
-    status: 'Registration',
-  },
-  {
-    title: 'Nightfall Cup — Squad',
-    mode: 'FFM',
-    slots: '20 / 32',
-    date: '22 Jan',
-    status: 'Upcoming',
-  },
-  {
-    title: 'Aftershock Clash',
-    mode: 'FFI',
-    slots: '12 / 16',
-    date: '28 Jan',
-    status: 'Upcoming',
-  },
-]
-
 export default function Home() {
+  const [tournaments, setTournaments] = useState([])
+  const [standings, setStandings] = useState([])
+  const featured = tournaments[0]
+
+  useEffect(() => {
+    let active = true
+
+    async function load() {
+      try {
+        const [tournamentData, leaderboardData] = await Promise.all([
+          getTournaments(),
+          getGlobalLeaderboard(),
+        ])
+        if (active) {
+          setTournaments(tournamentData.slice(0, 3))
+          setStandings(leaderboardData.slice(0, 3))
+        }
+      } catch {
+        if (active) {
+          setTournaments([])
+          setStandings([])
+        }
+      }
+    }
+
+    void load()
+
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <>
       <section className="relative overflow-hidden border-b border-[#272733]">
@@ -96,21 +105,25 @@ export default function Home() {
               <div className="mb-6 flex items-center justify-between">
                 <div>
                   <p className="text-xs uppercase tracking-[0.2em] text-[#8B5CF6]">Featured</p>
-                  <h2 className="mt-2 text-2xl font-semibold">Violet Invitational</h2>
+                  <h2 className="mt-2 text-2xl font-semibold">
+                    {featured?.title ?? 'Tournament data loading'}
+                  </h2>
                 </div>
                 <Trophy className="text-[#C4B5FD]" size={28} />
               </div>
               <div className="rounded-2xl border border-[#272733] bg-[#09090D] p-5">
                 <p className="text-sm text-[#A1A1AA]">Prize pool</p>
-                <p className="mt-2 text-3xl font-semibold text-[#F5F3FF]">Coming soon</p>
+                <p className="mt-2 text-3xl font-semibold text-[#F5F3FF]">
+                  {featured?.prizePool ?? 'No prize pool published'}
+                </p>
                 <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
                   <div className="rounded-xl bg-[#171720] p-3">
                     <p className="text-[#A1A1AA]">Format</p>
-                    <p className="mt-1 font-medium">Squad</p>
+                    <p className="mt-1 font-medium">{featured?.mode ?? '—'}</p>
                   </div>
                   <div className="rounded-xl bg-[#171720] p-3">
                     <p className="text-[#A1A1AA]">Platform</p>
-                    <p className="mt-1 font-medium">FFI</p>
+                    <p className="mt-1 font-medium">{featured?.gameCompatibility ?? '—'}</p>
                   </div>
                 </div>
               </div>
@@ -141,7 +154,15 @@ export default function Home() {
           />
           <div className="grid gap-4 md:grid-cols-3">
             {tournaments.map((tournament) => (
-              <TournamentCard key={tournament.title} {...tournament} />
+              <Link key={tournament.id} to={`/tournaments/${tournament.slug}`}>
+                <TournamentCard
+                  title={tournament.title}
+                  mode={tournament.gameCompatibility}
+                  slots={`${tournament.maxParticipants} max`}
+                  date={new Date(tournament.startAt).toLocaleDateString()}
+                  status={tournament.status}
+                />
+              </Link>
             ))}
           </div>
           <Link
@@ -161,16 +182,16 @@ export default function Home() {
             description="Rankings will reward consistent, verified tournament performance across the supported formats."
           />
           <div className="card-border rounded-2xl p-5">
-            {['NovaRift', 'HexVortex', 'AstraLine'].map((team, index) => (
+            {standings.map((row) => (
               <div
-                key={team}
+                key={row.rank}
                 className="flex items-center justify-between border-b border-[#272733] py-4 last:border-0"
               >
                 <div className="flex items-center gap-4">
-                  <span className="text-sm font-semibold text-[#8B5CF6]">0{index + 1}</span>
-                  <span className="font-medium">{team}</span>
+                  <span className="text-sm font-semibold text-[#8B5CF6]">0{row.rank}</span>
+                  <span className="font-medium">{row.displayName}</span>
                 </div>
-                <span className="text-sm text-[#A1A1AA]">{1200 - index * 37} RP</span>
+                <span className="text-sm text-[#A1A1AA]">{row.points} pts</span>
               </div>
             ))}
           </div>
@@ -179,3 +200,4 @@ export default function Home() {
     </>
   )
 }
+import { useEffect, useState } from 'react'

@@ -1,0 +1,93 @@
+import { z } from 'zod'
+
+const dateSchema = z.coerce.date()
+
+const createTournamentBaseSchema = z
+  .object({
+    title: z.string().trim().min(3).max(100),
+    slug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9-]+$/),
+    description: z.string().trim().min(10).max(4000),
+    gameCompatibility: z.enum(['FFI', 'FFM', 'BOTH']),
+    mode: z.enum(['SOLO', 'DUO', 'SQUAD', 'CLASH_SQUAD']),
+    status: z
+      .enum(['DRAFT', 'UPCOMING', 'REGISTRATION_OPEN', 'ONGOING', 'COMPLETED', 'CANCELLED'])
+      .default('DRAFT'),
+    startAt: dateSchema,
+    registrationEndsAt: dateSchema,
+    maxParticipants: z.coerce.number().int().min(1).max(10000),
+    entryFee: z.coerce.number().min(0).default(0),
+    prizePool: z.string().trim().max(100).optional(),
+    rules: z.string().trim().max(8000).optional(),
+    map: z.string().trim().max(100).optional(),
+    serverRegion: z.string().trim().max(100).optional(),
+    thumbnail: z.string().trim().url().max(2048).optional(),
+  })
+  .strict()
+
+export const createTournamentSchema = createTournamentBaseSchema.refine(
+  (value) => value.registrationEndsAt <= value.startAt,
+  {
+    path: ['registrationEndsAt'],
+    message: 'Registration end must be before tournament start',
+  },
+)
+
+export const updateTournamentSchema = createTournamentBaseSchema.partial().strict()
+
+export const registerTournamentSchema = z
+  .object({
+    teamName: z.string().trim().max(60).optional(),
+    teamMembers: z.array(z.string().trim().toLowerCase().min(3).max(20)).max(3).default([]),
+  })
+  .strict()
+
+export const createMatchSchema = z
+  .object({
+    stage: z.string().trim().max(60).default('Main Stage'),
+    matchNumber: z.coerce.number().int().min(1),
+    scheduledAt: dateSchema,
+    status: z.enum(['SCHEDULED', 'LIVE', 'COMPLETED', 'CANCELLED']).default('SCHEDULED'),
+    roomId: z.string().trim().max(100).optional(),
+    roomPassword: z.string().trim().max(100).optional(),
+    notes: z.string().trim().max(2000).optional(),
+  })
+  .strict()
+
+export const updateMatchSchema = createMatchSchema.partial().strict()
+
+export const matchResultSchema = z
+  .object({
+    registrationId: z.string().min(1),
+    placement: z.coerce.number().int().min(1),
+    kills: z.coerce.number().int().min(0),
+    points: z.coerce.number().int().min(0),
+  })
+  .strict()
+
+export const matchResultsSchema = z
+  .object({
+    results: z.array(matchResultSchema).min(1).max(100),
+  })
+  .strict()
+
+export const updateRegistrationStatusSchema = z
+  .object({
+    status: z.enum(['REGISTERED', 'WAITLISTED', 'CANCELLED']),
+  })
+  .strict()
+
+export const updateUserRoleSchema = z
+  .object({
+    role: z.enum(['USER', 'SUPER_ADMIN']),
+  })
+  .strict()
+
+export const updateUserStatusSchema = z
+  .object({
+    isActive: z.boolean(),
+  })
+  .strict()
