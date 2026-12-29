@@ -42,6 +42,14 @@ function serializeTournament(tournament) {
   }
 }
 
+async function assertPublicTournamentVisible(tournamentId) {
+  const tournament = await Tournament.findById(tournamentId).select('status')
+
+  if (!tournament || ['DRAFT', 'CANCELLED'].includes(tournament.status)) {
+    throw new HttpError(404, 'Tournament not found')
+  }
+}
+
 function serializeRegistration(registration) {
   return {
     id: registration._id.toString(),
@@ -74,13 +82,18 @@ async function logAction(actorId, action, targetType, targetId, metadata) {
 }
 
 export async function listTournaments({ search, status, gameCompatibility, mode } = {}) {
-  const query = {}
+  const query = {
+    status: { $nin: ['DRAFT', 'CANCELLED'] },
+  }
 
   if (search) {
     query.$text = { $search: search }
   }
 
   if (status) {
+    if (['DRAFT', 'CANCELLED'].includes(status)) {
+      return []
+    }
     query.status = status
   }
 
@@ -97,7 +110,10 @@ export async function listTournaments({ search, status, gameCompatibility, mode 
 }
 
 export async function getTournamentBySlug(slug) {
-  const tournament = await Tournament.findOne({ slug })
+  const tournament = await Tournament.findOne({
+    slug,
+    status: { $nin: ['DRAFT', 'CANCELLED'] },
+  })
 
   if (!tournament) {
     throw new HttpError(404, 'Tournament not found')
@@ -132,9 +148,28 @@ export async function registerForTournament(userId, tournamentId, input) {
 
   const expectedMembers = tournament.mode === 'SOLO' ? 1 : tournament.mode === 'DUO' ? 2 : 4
   const teammateUsernames = input.teamMembers ?? []
+  const uniqueTeammateUsernames = [...new Set(teammateUsernames)]
 
   if (tournament.mode === 'SOLO' && teammateUsernames.length > 0) {
     throw new HttpError(400, 'Solo tournaments cannot include team members')
+  }
+
+  if (uniqueTeammateUsernames.length !== teammateUsernames.length) {
+    throw new HttpError(400, 'Teammate usernames must be unique')
+  }
+
+  const currentUser = await User.findById(userId)
+
+  if (!currentUser || !currentUser.isActive) {
+    throw new HttpError(401, 'Authentication required')
+  }
+
+  if (teammateUsernames.includes(currentUser.username)) {
+    throw new HttpError(400, 'Current user cannot be listed as a teammate')
+  }
+
+  if (tournament.mode !== 'SOLO' && !input.teamName) {
+    throw new HttpError(400, 'Team name is required')
   }
 
   if (tournament.mode !== 'SOLO' && teammateUsernames.length !== expectedMembers - 1) {
@@ -156,18 +191,42 @@ export async function registerForTournament(userId, tournamentId, input) {
     throw new HttpError(400, 'One or more teammates were not found')
   }
 
-  const currentUser = await User.findById(userId)
   const teamMemberIds = teammateUsers.map((member) => member._id)
 
-  if (!currentUser || !currentUser.isActive) {
-    throw new HttpError(401, 'Authentication required')
+  const rawTournament = await Tournament.findById(tournamentId).lean()
+
+  if (rawTournament?.registeredCount === undefined) {
+    const activeRegistrationCount = await TournamentRegistration.countDocuments({
+      tournament: tournament._id,
+      status: 'REGISTERED',
+    })
+    await Tournament.updateOne(
+      { _id: tournament._id, registeredCount: { $exists: false } },
+      { $set: { registeredCount: activeRegistrationCount } },
+    )
   }
 
-  const activeRegistrationCount = await TournamentRegistration.countDocuments({
-    tournament: tournament._id,
-    status: { $in: ['REGISTERED', 'WAITLISTED'] },
-  })
-  const status = activeRegistrationCount >= tournament.maxParticipants ? 'WAITLISTED' : 'REGISTERED'
+  let reserved = false
+  const reservedTournament = await Tournament.findOneAndUpdate(
+    {
+      _id: tournament._id,
+      status: 'REGISTRATION_OPEN',
+      registrationEndsAt: { $gt: new Date() },
+      entryFee: 0,
+      $or: [
+        { registeredCount: { $lt: tournament.maxParticipants } },
+        { registeredCount: { $exists: false } },
+      ],
+    },
+    { $inc: { registeredCount: 1 } },
+    { returnDocument: 'after' },
+  )
+
+  if (reservedTournament) {
+    reserved = true
+  }
+
+  const status = reserved ? 'REGISTERED' : 'WAITLISTED'
 
   try {
     const registration = existing
@@ -190,6 +249,12 @@ export async function registerForTournament(userId, tournamentId, input) {
 
     return serializeRegistration(registration)
   } catch (error) {
+    if (reserved) {
+      await Tournament.updateOne(
+        { _id: tournament._id, registeredCount: { $gt: 0 } },
+        { $inc: { registeredCount: -1 } },
+      )
+    }
     if (isDuplicateKeyError(error)) {
       throw new HttpError(409, 'You are already registered')
     }
@@ -228,6 +293,7 @@ export async function getMyTournaments(userId) {
 }
 
 export async function getTournamentRegistrations(tournamentId) {
+  await assertPublicTournamentVisible(tournamentId)
   const registrations = await TournamentRegistration.find({
     tournament: tournamentId,
     status: { $ne: 'CANCELLED' },
@@ -256,21 +322,35 @@ export async function updateRegistrationStatus(actorId, registrationId, status) 
   return serializeRegistration(registration)
 }
 
-export async function getTournamentMatches(tournamentId) {
+export async function getTournamentMatches(tournamentId, userId = null, role = null) {
+  await assertPublicTournamentVisible(tournamentId)
   const matches = await Match.find({ tournament: tournamentId }).sort({ scheduledAt: 1 })
+  const isAdmin = role === 'SUPER_ADMIN'
+  const isParticipant =
+    Boolean(userId) &&
+    Boolean(
+      await TournamentRegistration.exists({
+        tournament: tournamentId,
+        user: userId,
+        status: { $ne: 'CANCELLED' },
+      }),
+    )
+  const canViewCredentials = isAdmin || isParticipant
+
   return matches.map((match) => ({
     id: match._id.toString(),
     stage: match.stage,
     matchNumber: match.matchNumber,
     scheduledAt: match.scheduledAt,
     status: match.status,
-    roomId: match.roomId ?? null,
-    roomPassword: match.roomPassword ?? null,
+    roomId: canViewCredentials ? (match.roomId ?? null) : null,
+    roomPassword: canViewCredentials ? (match.roomPassword ?? null) : null,
     notes: match.notes ?? null,
   }))
 }
 
 export async function getTournamentLeaderboard(tournamentId) {
+  await assertPublicTournamentVisible(tournamentId)
   const tournamentObjectId = new mongoose.Types.ObjectId(tournamentId)
   const rows = await MatchResult.aggregate([
     { $match: { tournament: tournamentObjectId } },
@@ -533,6 +613,16 @@ export async function saveMatchResults(actorId, matchId, results) {
 
   if (!match) {
     throw new HttpError(404, 'Match not found')
+  }
+
+  const registrationIds = results.map((result) => result.registrationId)
+  const registrations = await TournamentRegistration.find({
+    _id: { $in: registrationIds },
+    tournament: match.tournament,
+  }).select('_id')
+
+  if (registrations.length !== registrationIds.length) {
+    throw new HttpError(400, 'One or more registrations do not belong to this tournament')
   }
 
   const operations = results.map((result) =>

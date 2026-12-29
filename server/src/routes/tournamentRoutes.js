@@ -18,7 +18,7 @@ import {
   updateMatchController,
   updateRegistration,
 } from '../controllers/tournamentController.js'
-import { authenticate } from '../middleware/authenticate.js'
+import { authenticate, authenticateOptional } from '../middleware/authenticate.js'
 import { requireCsrf } from '../middleware/requireCsrf.js'
 import { requireRole } from '../middleware/requireRole.js'
 import { validateRequest } from '../middleware/validateRequest.js'
@@ -40,7 +40,7 @@ router.get('/dashboard/me', authenticate, dashboard)
 router.get('/my-tournaments', authenticate, myTournaments)
 router.get('/:slug', detail)
 router.get('/:id/registrations', registrations)
-router.get('/:id/matches', matches)
+router.get('/:id/matches', authenticateOptional, matches)
 router.get('/:id/leaderboard', leaderboard)
 router.post(
   '/:id/register',

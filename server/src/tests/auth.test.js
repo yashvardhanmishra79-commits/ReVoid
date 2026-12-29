@@ -154,6 +154,35 @@ test('registration succeeds and prevents public role escalation', async () => {
     password: 'StrongPassword123!',
     confirmPassword: 'StrongPassword123!',
   })
+
+  test('authentication errors clear existing auth cookie', async () => {
+    const jar = new Map()
+    const csrfToken = await getCsrfToken(jar)
+    jar.set(env.AUTH_COOKIE_NAME, 'existing-invalid-token')
+    const loginResponse = await request(jar, '/api/v1/auth/login', {
+      method: 'POST',
+      body: { identifier: 'unknown_player', password: 'WrongPassword123!' },
+      csrfToken,
+    })
+    assert.equal(loginResponse.status, 401)
+    assert.equal(jar.has(env.AUTH_COOKIE_NAME), false)
+
+    const registerJar = new Map()
+    const registerCsrf = await getCsrfToken(registerJar)
+    registerJar.set(env.AUTH_COOKIE_NAME, 'existing-invalid-token')
+    const registerResponse = await request(registerJar, '/api/v1/auth/register', {
+      method: 'POST',
+      body: {
+        username: 'invalid',
+        email: 'not-an-email',
+        password: 'weak',
+        confirmPassword: 'weak',
+      },
+      csrfToken: registerCsrf,
+    })
+    assert.equal(registerResponse.status, 400)
+    assert.equal(registerJar.has(env.AUTH_COOKIE_NAME), false)
+  })
   const body = await response.json()
 
   assert.equal(response.status, 201)

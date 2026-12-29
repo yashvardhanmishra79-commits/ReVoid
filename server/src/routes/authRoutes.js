@@ -20,6 +20,7 @@ import {
 } from '../middleware/rateLimiters.js'
 import { requireCsrf } from '../middleware/requireCsrf.js'
 import { validateRequest } from '../middleware/validateRequest.js'
+import { clearAuthCookie } from '../services/cookieService.js'
 import {
   changePasswordSchema,
   forgotPasswordSchema,
@@ -77,5 +78,10 @@ router.post(
   validateRequest(verifyEmailSchema),
   verifyEmail,
 )
+
+router.use((error, _req, res, next) => {
+  clearAuthCookie(res)
+  next(error)
+})
 
 export default router

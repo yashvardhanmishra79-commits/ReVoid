@@ -26,6 +26,7 @@ const tournamentSchema = new Schema(
     startAt: { type: Date, required: true },
     registrationEndsAt: { type: Date, required: true },
     maxParticipants: { type: Number, required: true, min: 1, max: 10000 },
+    registeredCount: { type: Number, default: 0, min: 0 },
     entryFee: { type: Number, default: 0, min: 0 },
     prizePool: { type: String, trim: true, maxlength: 100 },
     rules: { type: String, trim: true, maxlength: 8000 },

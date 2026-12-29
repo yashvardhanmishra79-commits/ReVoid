@@ -49,7 +49,11 @@ export async function registrations(req, res) {
 }
 
 export async function matches(req, res) {
-  const tournamentMatches = await getTournamentMatches(req.params.id)
+  const tournamentMatches = await getTournamentMatches(
+    req.params.id,
+    req.user?._id?.toString(),
+    req.user?.role,
+  )
   res.status(200).json({ success: true, matches: tournamentMatches })
 }
 

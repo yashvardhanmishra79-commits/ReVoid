@@ -190,6 +190,8 @@ test('public tournament discovery, registration, matches and leaderboard', async
     stage: 'Main Stage',
     matchNumber: 1,
     scheduledAt: new Date(Date.now() + 86_400_000),
+    roomId: 'room-secret',
+    roomPassword: 'password-secret',
   })
   const registration = await TournamentRegistration.findOne({
     tournament: tournament._id,
@@ -204,6 +206,33 @@ test('public tournament discovery, registration, matches and leaderboard', async
     points: 20,
   })
 
+  const publicMatchesResponse = await fetch(
+    `${baseUrl}/api/v1/tournaments/${tournament._id}/matches`,
+  )
+  assert.equal(publicMatchesResponse.status, 200)
+  const publicMatchesBody = await publicMatchesResponse.json()
+  assert.equal(publicMatchesBody.matches[0].roomId, null)
+  assert.equal(publicMatchesBody.matches[0].roomPassword, null)
+
+  const participantMatchesResponse = await request(
+    playerJar,
+    `/api/v1/tournaments/${tournament._id}/matches`,
+  )
+  assert.equal(participantMatchesResponse.status, 200)
+  const participantMatchesBody = await participantMatchesResponse.json()
+  assert.equal(participantMatchesBody.matches[0].roomId, 'room-secret')
+  assert.equal(participantMatchesBody.matches[0].roomPassword, 'password-secret')
+
+  const adminJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
+  const adminMatchesResponse = await request(
+    adminJar,
+    `/api/v1/tournaments/${tournament._id}/matches`,
+  )
+  assert.equal(adminMatchesResponse.status, 200)
+  const adminMatchesBody = await adminMatchesResponse.json()
+  assert.equal(adminMatchesBody.matches[0].roomId, 'room-secret')
+  assert.equal(adminMatchesBody.matches[0].roomPassword, 'password-secret')
+
   const leaderboardResponse = await fetch(
     `${baseUrl}/api/v1/tournaments/${tournament._id}/leaderboard`,
   )
@@ -215,4 +244,213 @@ test('public tournament discovery, registration, matches and leaderboard', async
   assert.equal(playerResponse.status, 200)
   const playerBody = await playerResponse.json()
   assert.equal(playerBody.player.stats.points, 20)
+})
+
+test('draft and cancelled tournaments are hidden from public APIs', async () => {
+  const admin = await User.findOne({ username: 'tournament_admin' })
+  const draft = await Tournament.create({
+    title: 'Draft Hidden',
+    slug: 'draft-hidden',
+    description: 'Draft tournament.',
+    gameCompatibility: 'FFI',
+    mode: 'SOLO',
+    status: 'DRAFT',
+    startAt: new Date(Date.now() + 86_400_000),
+    registrationEndsAt: new Date(Date.now() + 43_200_000),
+    maxParticipants: 64,
+    createdBy: admin._id,
+  })
+  const cancelled = await Tournament.create({
+    title: 'Cancelled Hidden',
+    slug: 'cancelled-hidden',
+    description: 'Cancelled tournament.',
+    gameCompatibility: 'FFM',
+    mode: 'SOLO',
+    status: 'CANCELLED',
+    startAt: new Date(Date.now() + 86_400_000),
+    registrationEndsAt: new Date(Date.now() + 43_200_000),
+    maxParticipants: 64,
+    createdBy: admin._id,
+  })
+
+  const listResponse = await fetch(`${baseUrl}/api/v1/tournaments`)
+  const listBody = await listResponse.json()
+  assert.equal(
+    listBody.tournaments.some((item) => item.id === draft._id.toString()),
+    false,
+  )
+  assert.equal(
+    listBody.tournaments.some((item) => item.id === cancelled._id.toString()),
+    false,
+  )
+
+  const detailResponse = await fetch(`${baseUrl}/api/v1/tournaments/draft-hidden`)
+  assert.equal(detailResponse.status, 404)
+
+  const registrationsResponse = await fetch(
+    `${baseUrl}/api/v1/tournaments/${cancelled._id}/registrations`,
+  )
+  assert.equal(registrationsResponse.status, 404)
+
+  const matchesResponse = await fetch(`${baseUrl}/api/v1/tournaments/${draft._id}/matches`)
+  assert.equal(matchesResponse.status, 404)
+
+  const leaderboardResponse = await fetch(
+    `${baseUrl}/api/v1/tournaments/${cancelled._id}/leaderboard`,
+  )
+  assert.equal(leaderboardResponse.status, 404)
+})
+
+test('capacity reservation races allow only maxParticipants registered', async () => {
+  const admin = await User.findOne({ username: 'tournament_admin' })
+  const tournament = await Tournament.create({
+    title: 'Capacity Race',
+    slug: 'capacity-race',
+    description: 'Capacity race tournament.',
+    gameCompatibility: 'FFI',
+    mode: 'SOLO',
+    status: 'REGISTRATION_OPEN',
+    startAt: new Date(Date.now() + 86_400_000),
+    registrationEndsAt: new Date(Date.now() + 43_200_000),
+    maxParticipants: 1,
+    createdBy: admin._id,
+  })
+  const passwordHash = await hashPassword('StrongPassword123!')
+  const playerA = await User.create({
+    username: 'capacity_a',
+    email: 'capacity.a@example.com',
+    passwordHash,
+    displayName: 'Capacity A',
+    isEmailVerified: true,
+  })
+  const playerB = await User.create({
+    username: 'capacity_b',
+    email: 'capacity.b@example.com',
+    passwordHash,
+    displayName: 'Capacity B',
+    isEmailVerified: true,
+  })
+  const jarA = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(playerA)]])
+  const jarB = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(playerB)]])
+  const csrfA = await csrfFor(jarA)
+  const csrfB = await csrfFor(jarB)
+
+  const [responseA, responseB] = await Promise.all([
+    request(jarA, `/api/v1/tournaments/${tournament._id}/register`, {
+      method: 'POST',
+      body: {},
+      csrfToken: csrfA,
+    }),
+    request(jarB, `/api/v1/tournaments/${tournament._id}/register`, {
+      method: 'POST',
+      body: {},
+      csrfToken: csrfB,
+    }),
+  ])
+
+  assert.equal(responseA.status, 201)
+  assert.equal(responseB.status, 201)
+  const bodyA = await responseA.json()
+  const bodyB = await responseB.json()
+  assert.deepEqual([bodyA.registration.status, bodyB.registration.status].sort(), [
+    'REGISTERED',
+    'WAITLISTED',
+  ])
+})
+
+test('team registration validation rejects missing team name, duplicate teammates and self', async () => {
+  const admin = await User.findOne({ username: 'tournament_admin' })
+  const player = await User.findOne({ username: 'tournament_player' }).select('+authSessionVersion')
+  const teammate = await User.findOne({ username: 'capacity_a' })
+  const tournament = await Tournament.create({
+    title: 'Duo Validation',
+    slug: 'duo-validation',
+    description: 'Duo validation tournament.',
+    gameCompatibility: 'FFI',
+    mode: 'DUO',
+    status: 'REGISTRATION_OPEN',
+    startAt: new Date(Date.now() + 86_400_000),
+    registrationEndsAt: new Date(Date.now() + 43_200_000),
+    maxParticipants: 64,
+    createdBy: admin._id,
+  })
+  const jar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(player)]])
+  const csrfToken = await csrfFor(jar)
+
+  const missingTeamResponse = await request(jar, `/api/v1/tournaments/${tournament._id}/register`, {
+    method: 'POST',
+    body: { teamMembers: [teammate.username] },
+    csrfToken,
+  })
+  assert.equal(missingTeamResponse.status, 400)
+
+  const duplicateTeamResponse = await request(
+    jar,
+    `/api/v1/tournaments/${tournament._id}/register`,
+    {
+      method: 'POST',
+      body: {
+        teamName: 'Duplicate',
+        teamMembers: [teammate.username, teammate.username],
+      },
+      csrfToken: await csrfFor(jar),
+    },
+  )
+  assert.equal(duplicateTeamResponse.status, 400)
+
+  const selfTeamResponse = await request(jar, `/api/v1/tournaments/${tournament._id}/register`, {
+    method: 'POST',
+    body: {
+      teamName: 'Self',
+      teamMembers: [player.username],
+    },
+    csrfToken: await csrfFor(jar),
+  })
+  assert.equal(selfTeamResponse.status, 400)
+})
+
+test('match results reject registrations from another tournament', async () => {
+  const admin = await User.findOne({ username: 'tournament_admin' }).select('+authSessionVersion')
+  const player = await User.findOne({ username: 'tournament_player' })
+  const firstTournament = await Tournament.findOne({ slug: 'test-open' })
+  const secondTournament = await Tournament.create({
+    title: 'Second Tournament',
+    slug: 'second-tournament',
+    description: 'Second tournament for ownership test.',
+    gameCompatibility: 'FFI',
+    mode: 'SOLO',
+    status: 'REGISTRATION_OPEN',
+    startAt: new Date(Date.now() + 86_400_000),
+    registrationEndsAt: new Date(Date.now() + 43_200_000),
+    maxParticipants: 64,
+    createdBy: admin._id,
+  })
+  const wrongRegistration = await TournamentRegistration.create({
+    tournament: secondTournament._id,
+    user: player._id,
+    status: 'REGISTERED',
+  })
+  const match = await Match.findOne({ tournament: firstTournament._id })
+  const adminJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
+  const csrfToken = await csrfFor(adminJar)
+  const response = await request(
+    adminJar,
+    `/api/v1/tournaments/admin/matches/${match._id}/results`,
+    {
+      method: 'POST',
+      body: {
+        results: [
+          {
+            registrationId: wrongRegistration._id.toString(),
+            placement: 1,
+            kills: 5,
+            points: 20,
+          },
+        ],
+      },
+      csrfToken,
+    },
+  )
+
+  assert.equal(response.status, 400)
 })
