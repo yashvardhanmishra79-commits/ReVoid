@@ -80,12 +80,22 @@ rate limiting. JSON and URL-encoded bodies are limited to 10 KB.
 - Registration duplicate responses use a generic 201 response to avoid a direct
   status-based existence oracle. The trade-off is that duplicate UX feedback is
   intentionally generic.
+- Password reset known/unknown paths perform dummy Argon2/database work.
+  Database and email-provider timing can still differ; perfect constant-time
+  behavior is not claimed.
+- Logout increments authSessionVersion and invalidates all sessions for the user.
+- Password reset token consumption is atomic.
+- Email verification policy is enforced in authentication middleware.
+- Admin endpoints require database-backed SUPER_ADMIN role.
 
 ## Unified player profile
 
 Every account has one unified player profile. FFI and FFM compatibility is a
 tournament configuration concern and must never create separate profiles or
 authentication accounts.
+
+Profile serialization is explicit and excludes passwordHash,
+authSessionVersion, reset tokens, verification tokens and other security fields.
 
 ## Cookie and proxy deployment
 

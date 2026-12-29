@@ -4,9 +4,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { AuthProvider } from '../context/AuthContext.jsx'
 import { AuthContext } from '../context/authContext.js'
+import AppRoutes from '../routes/AppRoutes.jsx'
+import { Navbar } from '../components/layout/Navbar.jsx'
 import { ProtectedRoute, PublicOnlyRoute } from '../components/routes/ProtectedRoute.jsx'
 import Login from '../pages/Login.jsx'
 import Register from '../pages/Register.jsx'
+import Profile from '../pages/Profile.jsx'
 
 vi.mock('../services/authApi.js', () => ({
   ensureCsrfToken: vi.fn(),
@@ -177,6 +180,42 @@ describe('authentication routes', () => {
     expect(screen.getByText('login page')).toBeTruthy()
   })
 
+  describe('role-aware navigation', () => {
+    test('ordinary user does not see admin navigation', () => {
+      const value = {
+        user: { username: 'player', role: 'USER' },
+        loading: false,
+        logout: vi.fn(),
+      }
+      render(
+        <AuthContext.Provider value={value}>
+          <MemoryRouter>
+            <Navbar />
+          </MemoryRouter>
+        </AuthContext.Provider>,
+      )
+
+      expect(screen.queryByText('Admin')).toBeNull()
+    })
+
+    test('SUPER_ADMIN sees admin navigation', () => {
+      const value = {
+        user: { username: 'admin', role: 'SUPER_ADMIN' },
+        loading: false,
+        logout: vi.fn(),
+      }
+      render(
+        <AuthContext.Provider value={value}>
+          <MemoryRouter>
+            <Navbar />
+          </MemoryRouter>
+        </AuthContext.Provider>,
+      )
+
+      expect(screen.getByText('Admin')).toBeTruthy()
+    })
+  })
+
   test('public-only route redirects authenticated users', () => {
     const value = {
       user: { username: 'player', role: 'USER' },
@@ -196,6 +235,54 @@ describe('authentication routes', () => {
     )
 
     expect(screen.getByText('profile page')).toBeTruthy()
+  })
+
+  test('ordinary user cannot access admin route', async () => {
+    window.history.pushState({}, '', '/admin')
+    const value = {
+      user: { username: 'player', role: 'USER' },
+      loading: false,
+    }
+    render(
+      <AuthContext.Provider value={value}>
+        <AppRoutes />
+      </AuthContext.Provider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Own the arena.')).toBeTruthy()
+    })
+  })
+
+  test('SUPER_ADMIN can access admin route', async () => {
+    window.history.pushState({}, '', '/admin')
+    const value = {
+      user: { username: 'admin', role: 'SUPER_ADMIN' },
+      loading: false,
+    }
+    render(
+      <AuthContext.Provider value={value}>
+        <AppRoutes />
+      </AuthContext.Provider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin console')).toBeTruthy()
+    })
+  })
+
+  test('dashboard requires authentication', async () => {
+    window.history.pushState({}, '', '/dashboard')
+    const value = { user: null, loading: false }
+    render(
+      <AuthContext.Provider value={value}>
+        <AppRoutes />
+      </AuthContext.Provider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Sign in')).toBeTruthy()
+    })
   })
 })
 
@@ -239,6 +326,43 @@ describe('authentication pages', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Invalid credentials')).toBeTruthy()
+    })
+  })
+
+  test('profile update calls the authenticated profile API', async () => {
+    const value = {
+      user: {
+        username: 'player',
+        email: 'player@example.com',
+        role: 'USER',
+        displayName: 'Player',
+        ign: '',
+        freeFireUid: '',
+        avatar: '',
+        bio: '',
+        isEmailVerified: true,
+      },
+      updateProfile: vi.fn().mockResolvedValue(),
+      changePassword: vi.fn(),
+      requestEmailVerification: vi.fn(),
+    }
+    render(
+      <AuthContext.Provider value={value}>
+        <MemoryRouter>
+          <Profile />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    fireEvent.change(screen.getByLabelText('Display name'), {
+      target: { value: 'Updated Player' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }))
+
+    await waitFor(() => {
+      expect(value.updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ displayName: 'Updated Player' }),
+      )
     })
   })
 })

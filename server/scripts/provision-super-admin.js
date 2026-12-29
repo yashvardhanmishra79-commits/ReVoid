@@ -15,17 +15,26 @@ const provisioningSchema = z.object({
     .min(3)
     .max(20)
     .regex(/^[a-z0-9_]+$/),
-  SUPER_ADMIN_PASSWORD: z
-    .string()
-    .min(12)
-    .max(128)
-    .regex(/[a-z]/)
-    .regex(/[A-Z]/)
-    .regex(/\d/)
-    .regex(/[^A-Za-z0-9\s]/)
-    .optional(),
-  SUPER_ADMIN_PASSWORD_FILE: z.string().trim().min(1).optional(),
-  SUPER_ADMIN_DISPLAY_NAME: z.string().trim().min(1).max(50).optional(),
+  SUPER_ADMIN_PASSWORD: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      .min(12)
+      .max(128)
+      .regex(/[a-z]/)
+      .regex(/[A-Z]/)
+      .regex(/\d/)
+      .regex(/[^A-Za-z0-9\s]/)
+      .optional(),
+  ),
+  SUPER_ADMIN_PASSWORD_FILE: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().trim().min(1).optional(),
+  ),
+  SUPER_ADMIN_DISPLAY_NAME: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().trim().min(1).max(50).optional(),
+  ),
 })
 
 export async function readMaskedPassword(prompt = 'Super Admin password: ') {
@@ -86,8 +95,7 @@ export async function provisionAdmin({
 
   if (!result.success) {
     console.error('Super Admin provisioning configuration is incomplete or invalid')
-    process.exitCode = 1
-    return
+    return 1
   }
 
   const input = result.data
@@ -103,16 +111,14 @@ export async function provisionAdmin({
 
   if (!password) {
     console.error('Super Admin password is required')
-    process.exitCode = 1
-    return
+    return 1
   }
 
   const passwordResult = provisioningSchema.shape.SUPER_ADMIN_PASSWORD.safeParse(password)
 
   if (!passwordResult.success) {
     console.error('Super Admin password does not meet the strength policy')
-    process.exitCode = 1
-    return
+    return 1
   }
 
   try {
@@ -124,8 +130,7 @@ export async function provisionAdmin({
 
     if (existingUser) {
       console.error('Refusing to overwrite or promote an existing account')
-      process.exitCode = 1
-      return
+      return 1
     }
 
     const passwordHash = await hashPassword(password)
@@ -139,16 +144,19 @@ export async function provisionAdmin({
     })
 
     console.log('Super Admin account provisioned successfully')
+    return 0
   } catch (error) {
     console.error(
       `Super Admin provisioning failed: ${error instanceof Error ? error.name : 'Unknown error'}`,
     )
-    process.exitCode = 1
+    return 1
   } finally {
     await disconnect()
   }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  void provisionAdmin()
+  void provisionAdmin().then((status) => {
+    process.exitCode = status
+  })
 }

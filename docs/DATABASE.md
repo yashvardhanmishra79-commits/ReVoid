@@ -37,6 +37,9 @@ logic.
 Password hashes and security token hashes are excluded from normal queries and
 API serialization.
 
+Milestone 3 uses the existing unified User collection. FFI/FFM compatibility
+remains tournament configuration and does not create separate profiles.
+
 ## Compatibility rule
 
 FFI and FFM compatibility must be stored as explicit tournament configuration.

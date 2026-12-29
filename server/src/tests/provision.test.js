@@ -16,8 +16,7 @@ const baseEnvironment = {
 }
 
 test('provisioning refuses incomplete password configuration', async () => {
-  process.exitCode = 0
-  await provisionAdmin({
+  const status = await provisionAdmin({
     environment: baseEnvironment,
     passwordReader: async () => '',
     connect: async () => {},
@@ -28,13 +27,32 @@ test('provisioning refuses incomplete password configuration', async () => {
     },
   })
 
-  assert.equal(process.exitCode, 1)
+  assert.equal(status, 1)
+})
+
+test('provisioning treats copied blank optional values as unset', async () => {
+  const status = await provisionAdmin({
+    environment: {
+      ...baseEnvironment,
+      SUPER_ADMIN_PASSWORD: '',
+      SUPER_ADMIN_PASSWORD_FILE: '',
+      SUPER_ADMIN_DISPLAY_NAME: '',
+    },
+    passwordReader: async () => '',
+    connect: async () => {},
+    disconnect: async () => {},
+    userModel: {
+      findOne: async () => null,
+      create: async () => {},
+    },
+  })
+
+  assert.equal(status, 1)
 })
 
 test('provisioning refuses existing accounts', async () => {
-  process.exitCode = 0
   let createCalled = false
-  await provisionAdmin({
+  const status = await provisionAdmin({
     environment: {
       ...baseEnvironment,
       SUPER_ADMIN_PASSWORD: 'StrongPassword123!',
@@ -49,14 +67,13 @@ test('provisioning refuses existing accounts', async () => {
     },
   })
 
-  assert.equal(process.exitCode, 1)
+  assert.equal(status, 1)
   assert.equal(createCalled, false)
 })
 
 test('provisioning uses masked input and creates SUPER_ADMIN', async () => {
-  process.exitCode = 0
   let createdUser
-  await provisionAdmin({
+  const status = await provisionAdmin({
     environment: baseEnvironment,
     passwordReader: async () => 'StrongPassword123!',
     connect: async () => {},
@@ -69,7 +86,7 @@ test('provisioning uses masked input and creates SUPER_ADMIN', async () => {
     },
   })
 
-  assert.equal(process.exitCode, 0)
+  assert.equal(status, 0)
   assert.equal(createdUser.role, 'SUPER_ADMIN')
   assert.equal(createdUser.isEmailVerified, true)
   assert.ok(createdUser.passwordHash)

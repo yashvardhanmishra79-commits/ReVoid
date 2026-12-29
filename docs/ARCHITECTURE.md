@@ -88,6 +88,10 @@ accessible.
 - Password reset token consumption is atomic.
 - Email verification policy is enforced in authenticate.
 - CSRF tokens are expiring and session-version bound for authenticated routes.
+- Dashboard is authenticated-only.
+- Admin is SUPER_ADMIN-only in frontend routing and backend role middleware.
+- `/api/v1/admin/me` is a real role-authorized backend endpoint.
+- Unified player profile reads come from `/auth/me`; updates use `/users/me`.
 
 ## Planned modules
 

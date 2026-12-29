@@ -8,7 +8,6 @@ import { getApiErrorMessage } from '../../services/api.js'
 const links = [
   { label: 'Tournaments', to: '/tournaments' },
   { label: 'Leaderboard', to: '/leaderboard' },
-  { label: 'Dashboard', to: '/dashboard' },
 ]
 
 export function Navbar() {
@@ -74,6 +73,22 @@ export function Navbar() {
               {link.label}
             </NavLink>
           ))}
+          {!loading && user ? (
+            <NavLink
+              to="/dashboard"
+              className="text-sm font-medium text-[#A1A1AA] hover:text-[#F5F3FF]"
+            >
+              Dashboard
+            </NavLink>
+          ) : null}
+          {!loading && user?.role === 'SUPER_ADMIN' ? (
+            <NavLink
+              to="/admin"
+              className="text-sm font-medium text-[#C4B5FD] hover:text-[#F5F3FF]"
+            >
+              Admin
+            </NavLink>
+          ) : null}
           {loading ? (
             <span className="text-sm text-[#A1A1AA]">Checking session…</span>
           ) : user ? (
@@ -136,6 +151,24 @@ export function Navbar() {
                 {link.label}
               </NavLink>
             ))}
+            {!loading && user ? (
+              <NavLink
+                to="/dashboard"
+                onClick={closeMenu}
+                className="min-h-11 py-3 text-sm font-medium text-[#A1A1AA]"
+              >
+                Dashboard
+              </NavLink>
+            ) : null}
+            {!loading && user?.role === 'SUPER_ADMIN' ? (
+              <NavLink
+                to="/admin"
+                onClick={closeMenu}
+                className="min-h-11 py-3 text-sm font-medium text-[#C4B5FD]"
+              >
+                Admin
+              </NavLink>
+            ) : null}
             {loading ? (
               <span className="min-h-11 py-3 text-sm text-[#A1A1AA]">Checking session…</span>
             ) : user ? (

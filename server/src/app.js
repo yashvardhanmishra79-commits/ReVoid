@@ -7,6 +7,7 @@ import { env } from './config/env.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { notFound } from './middleware/notFound.js'
 import authRoutes from './routes/authRoutes.js'
+import adminRoutes from './routes/adminRoutes.js'
 import healthRoutes from './routes/healthRoutes.js'
 import userRoutes from './routes/userRoutes.js'
 
@@ -37,6 +38,7 @@ app.use(cookieParser())
 
 app.use('/api/v1', healthRoutes)
 app.use('/api/v1/auth', authRoutes)
+app.use('/api/v1/admin', adminRoutes)
 app.use('/api/v1/users', userRoutes)
 
 app.use(notFound)

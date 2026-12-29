@@ -144,6 +144,10 @@ export async function revokeUserSessions(userId) {
 
 export async function requestPasswordReset(email) {
   const user = await User.findOne({ email: email.trim().toLowerCase() })
+  const constantWork = Promise.all([
+    User.countDocuments({ email: 'unknown-reset-dummy@example.invalid' }),
+    hashPassword('DummyResetPasswordForTiming!123'),
+  ])
 
   if (user) {
     const token = createRandomToken()
@@ -152,12 +156,9 @@ export async function requestPasswordReset(email) {
     await user.save()
 
     await sendPasswordResetEmail({ email: user.email, token })
-  } else {
-    await Promise.all([
-      User.countDocuments({ email: 'unknown-reset-dummy@example.invalid' }),
-      hashPassword('DummyResetPasswordForTiming!123'),
-    ])
   }
+
+  await constantWork
 
   return { message: 'If an account exists, password reset instructions were sent' }
 }

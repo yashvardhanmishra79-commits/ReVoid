@@ -3,7 +3,7 @@
 ReVoid is a production-oriented esports tournament platform for Free Fire India (FFI),
 Free Fire MAX (FFM), and configurable tournament formats.
 
-## Milestone 2 status
+## Milestone 3 status
 
 This repository contains the project foundation and authentication/user-account foundation:
 
@@ -18,6 +18,11 @@ This repository contains the project foundation and authentication/user-account 
 - Email verification architecture
 - CSRF protection
 - Controlled Super Admin provisioning
+- Complete unified player profile read/update
+- Server-side role authorization
+- Role-aware frontend navigation
+- Protected dashboard and Super Admin routes
+- Backend Super Admin session verification endpoint
 
 Tournament registration, payments, match management, results,
 leaderboards, and tournament administrative business logic are intentionally not implemented.
@@ -237,9 +242,13 @@ and landscape layouts.
 - `POST /api/v1/auth/email-verification/request`
 - `POST /api/v1/auth/verify-email`
 - `PATCH /api/v1/users/me`
+- `GET /api/v1/admin/me`
 
 Authentication uses HttpOnly JWT cookies. State-changing authenticated requests
 require a signed CSRF token from the CSRF cookie and `X-CSRF-Token` header.
+
+`GET /api/v1/admin/me` requires the database-backed `SUPER_ADMIN` role. Frontend
+route guards are UX controls; backend role middleware remains authoritative.
 
 ## Super Admin provisioning
 

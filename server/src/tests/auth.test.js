@@ -20,6 +20,7 @@ const { default: User } = await import('../models/User.js')
 const { connectDatabase, disconnectDatabase } = await import('../config/database.js')
 const { env } = await import('../config/env.js')
 const { hashPassword } = await import('../services/passwordService.js')
+const { verifyPassword } = await import('../services/passwordService.js')
 const { issueAuthToken } = await import('../services/tokenService.js')
 const { verifyAuthToken } = await import('../services/tokenService.js')
 const { requireRole } = await import('../middleware/requireRole.js')
@@ -156,9 +157,9 @@ test('registration succeeds and prevents public role escalation', async () => {
   const body = await response.json()
 
   assert.equal(response.status, 201)
-  assert.equal(body.user.username, 'new_player')
-  assert.equal(body.user.role, 'USER')
-  assert.equal(body.user.passwordHash, undefined)
+  assert.equal(body.user, undefined)
+  assert.equal(body.accountCreated, undefined)
+  assert.equal(body.csrfToken !== undefined, true)
   assert.ok(jar.has(env.AUTH_COOKIE_NAME))
 
   const escalationJar = new Map()
@@ -193,7 +194,7 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   })
   assert.equal(duplicateEmailResponse.status, 201)
   const duplicateEmailBody = await duplicateEmailResponse.json()
-  assert.equal(duplicateEmailBody.accountCreated, false)
+  assert.deepEqual(Object.keys(duplicateEmailBody).sort(), ['csrfToken', 'message', 'success'])
 
   const duplicateUsernameJar = new Map()
   const duplicateUsernameToken = await getCsrfToken(duplicateUsernameJar)
@@ -209,7 +210,7 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   })
   assert.equal(duplicateUsernameResponse.status, 201)
   const duplicateUsernameBody = await duplicateUsernameResponse.json()
-  assert.equal(duplicateUsernameBody.accountCreated, false)
+  assert.deepEqual(Object.keys(duplicateUsernameBody).sort(), ['csrfToken', 'message', 'success'])
 
   const invalidEmailJar = new Map()
   const invalidEmailToken = await getCsrfToken(invalidEmailJar)
@@ -302,6 +303,11 @@ test('auth me handles valid, missing, invalid, expired and inactive sessions', a
   validJar.set(env.AUTH_COOKIE_NAME, issueAuthToken(user))
   const validResponse = await request(validJar, '/api/v1/auth/me')
   assert.equal(validResponse.status, 200)
+  const validBody = await validResponse.json()
+  assert.equal(validBody.user.passwordHash, undefined)
+  assert.equal(validBody.user.authSessionVersion, undefined)
+  assert.equal(validBody.user.emailVerificationTokenHash, undefined)
+  assert.equal(validBody.user.passwordResetTokenHash, undefined)
 
   const missingResponse = await request(new Map(), '/api/v1/auth/me')
   assert.equal(missingResponse.status, 401)
@@ -736,6 +742,7 @@ test('role middleware prevents USER access and allows SUPER_ADMIN', () => {
     error = result
     nextCalled = true
   })
+
   assert.equal(error.statusCode, 403)
   assert.equal(nextCalled, true)
 
@@ -749,7 +756,65 @@ test('role middleware prevents USER access and allows SUPER_ADMIN', () => {
   assert.equal(nextCalled, true)
 })
 
+test('admin endpoint requires database SUPER_ADMIN role', async () => {
+  const passwordHash = await hashPassword('StrongPassword123!')
+  await User.create({
+    username: 'super_admin_test',
+    email: 'super.admin.test@example.com',
+    passwordHash,
+    displayName: 'Super Admin Test',
+    role: 'SUPER_ADMIN',
+    isEmailVerified: true,
+  })
+  const createdAdmin = await User.findOne({ username: 'super_admin_test' }).select('+passwordHash')
+  assert.ok(createdAdmin)
+  assert.equal(createdAdmin.isEmailVerified, true)
+  assert.equal(createdAdmin.isActive, true)
+  assert.equal(createdAdmin.role, 'SUPER_ADMIN')
+  assert.equal(await verifyPassword(createdAdmin.passwordHash, 'StrongPassword123!'), true)
+  await User.create({
+    username: 'ordinary_admin_test',
+    email: 'ordinary.admin.test@example.com',
+    passwordHash,
+    displayName: 'Ordinary Admin Test',
+    role: 'USER',
+    isEmailVerified: true,
+  })
+
+  const userJar = new Map()
+  const userLogin = await loginUser(userJar, 'ordinary_admin_test', 'StrongPassword123!')
+  assert.equal(userLogin.status, 200)
+  const userResponse = await request(userJar, '/api/v1/admin/me')
+  assert.equal(userResponse.status, 403)
+
+  const adminJar = new Map()
+  const adminLogin = await loginUser(adminJar, 'super_admin_test', 'StrongPassword123!')
+  const adminLoginBody = await adminLogin.json()
+  assert.equal(adminLogin.status, 200, JSON.stringify(adminLoginBody))
+  assert.equal(adminJar.has(env.AUTH_COOKIE_NAME), true)
+  const adminUser = await User.findOne({ username: 'super_admin_test' }).select(
+    '+authSessionVersion',
+  )
+  const adminPayload = verifyAuthToken(adminJar.get(env.AUTH_COOKIE_NAME))
+  assert.equal(adminPayload.tokenVersion, adminUser.authSessionVersion)
+  assert.equal(adminPayload.sub, adminUser._id.toString())
+  const meResponse = await request(adminJar, '/api/v1/auth/me')
+  assert.equal(meResponse.status, 200)
+  const adminResponse = await request(adminJar, '/api/v1/admin/me')
+  assert.equal(adminResponse.status, 200)
+  const adminBody = await adminResponse.json()
+  assert.equal(adminBody.user.role, 'SUPER_ADMIN')
+})
+
 test('forgot password and verification requests return generic responses', async () => {
+  const knownPasswordHash = await hashPassword('StrongPassword123!')
+  await User.create({
+    username: 'known_forgot',
+    email: 'known.forgot@example.com',
+    passwordHash: knownPasswordHash,
+    displayName: 'Known Forgot',
+  })
+
   const forgotJar = new Map()
   const forgotCsrf = await getCsrfToken(forgotJar)
   const forgotResponse = await request(forgotJar, '/api/v1/auth/forgot-password', {
@@ -758,6 +823,19 @@ test('forgot password and verification requests return generic responses', async
     csrfToken: forgotCsrf,
   })
   assert.equal(forgotResponse.status, 200)
+  const forgotBody = await forgotResponse.json()
+
+  const knownForgotJar = new Map()
+  const knownForgotCsrf = await getCsrfToken(knownForgotJar)
+  const knownForgotResponse = await request(knownForgotJar, '/api/v1/auth/forgot-password', {
+    method: 'POST',
+    body: { email: 'known.forgot@example.com' },
+    csrfToken: knownForgotCsrf,
+  })
+  assert.equal(knownForgotResponse.status, 200)
+  const knownForgotBody = await knownForgotResponse.json()
+  assert.deepEqual(Object.keys(knownForgotBody).sort(), Object.keys(forgotBody).sort())
+  assert.equal(knownForgotBody.message, forgotBody.message)
 
   const loginJar = new Map()
   const loginResponse = await loginUser(loginJar, 'login_player', 'NewStrongPassword123!')

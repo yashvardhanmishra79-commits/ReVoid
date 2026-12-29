@@ -19,6 +19,11 @@ export async function getCurrentUser() {
   return response.data.user
 }
 
+export async function getAdminSession() {
+  const response = await api.get('/admin/me')
+  return response.data
+}
+
 export async function register(input) {
   const response = await api.post('/auth/register', input)
   const data = updateCsrfToken(response)

@@ -106,6 +106,13 @@ existence oracle, but duplicate UX feedback is generic.
 Profile updates are strict and allow only displayName, ign, freeFireUid, avatar
 and bio. Role and email changes are rejected.
 
+### Role-authorized admin session
+
+- `GET /api/v1/admin/me`
+
+Requires authentication and the database-backed `SUPER_ADMIN` role. Returns safe
+current-user fields only.
+
 ### Password reset
 
 - `POST /api/v1/auth/forgot-password`

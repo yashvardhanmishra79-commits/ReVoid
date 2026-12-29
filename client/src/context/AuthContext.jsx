@@ -56,9 +56,19 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async (input) => {
     setError(null)
-    const data = await authApi.register(input)
-    setUser(data.user ?? null)
-    return data
+    await authApi.register(input)
+    try {
+      const currentUser = await authApi.getCurrentUser()
+      setUser(currentUser)
+      return { accountCreated: true }
+    } catch (sessionError) {
+      if (sessionError?.response?.status === 401) {
+        setUser(null)
+        return { accountCreated: false }
+      }
+
+      throw sessionError
+    }
   }, [])
 
   const logout = useCallback(async () => {
