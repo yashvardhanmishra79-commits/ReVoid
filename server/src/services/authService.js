@@ -19,7 +19,18 @@ function tokenExpiresAt(ttlMs) {
   return new Date(Date.now() + ttlMs)
 }
 
+async function waitForMinimumElapsed(startedAt, minimumMs) {
+  const remainingMs = minimumMs - (Date.now() - startedAt)
+
+  if (remainingMs > 0) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, remainingMs)
+    })
+  }
+}
+
 export async function registerUser(input) {
+  const startedAt = Date.now()
   const passwordHash = await hashPassword(input.password)
   const dummyToken = createRandomToken()
   const dummyWork = Promise.all([
@@ -56,11 +67,11 @@ export async function registerUser(input) {
       send: true,
     })
 
-    await dummyWork
+    await Promise.all([dummyWork, waitForMinimumElapsed(startedAt, 750)])
     return { user, emailVerificationSent }
   } catch (error) {
     if (isDuplicateKeyError(error)) {
-      await dummyWork
+      await Promise.all([dummyWork, waitForMinimumElapsed(startedAt, 750)])
       return {
         user: null,
         duplicate: true,
@@ -160,6 +171,7 @@ export async function revokeUserSessions(userId) {
 }
 
 export async function requestPasswordReset(email) {
+  const startedAt = Date.now()
   const user = await User.findOne({ email: email.trim().toLowerCase() })
   const dummyToken = createRandomToken()
   const dummyWork = Promise.all([
@@ -185,7 +197,7 @@ export async function requestPasswordReset(email) {
     await sendPasswordResetEmail({ email: user.email, token, send: true })
   }
 
-  await dummyWork
+  await Promise.all([dummyWork, waitForMinimumElapsed(startedAt, 450)])
 
   return { message: 'If an account exists, password reset instructions were sent' }
 }
