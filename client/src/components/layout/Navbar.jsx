@@ -1,0 +1,177 @@
+import { Menu, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, useNavigate } from 'react-router-dom'
+import { Logo } from '../common/Logo.jsx'
+import { useAuth } from '../../hooks/useAuth.js'
+import { getApiErrorMessage } from '../../services/api.js'
+
+const links = [
+  { label: 'Tournaments', to: '/tournaments' },
+  { label: 'Leaderboard', to: '/leaderboard' },
+  { label: 'Dashboard', to: '/dashboard' },
+]
+
+export function Navbar() {
+  const [isOpen, setIsOpen] = useState(false)
+  const menuButtonRef = useRef(null)
+  const navigate = useNavigate()
+  const { user, loading, logout } = useAuth()
+  const [logoutError, setLogoutError] = useState('')
+
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined
+    }
+
+    function handleEscape(event) {
+      if (event.key === 'Escape') {
+        setIsOpen(false)
+        requestAnimationFrame(() => {
+          menuButtonRef.current?.focus()
+        })
+      }
+    }
+
+    document.addEventListener('keydown', handleEscape)
+
+    return () => {
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [isOpen])
+
+  function closeMenu() {
+    setIsOpen(false)
+  }
+
+  async function handleLogout() {
+    closeMenu()
+    setLogoutError('')
+
+    try {
+      await logout()
+      navigate('/', { replace: true })
+    } catch (error) {
+      setLogoutError(getApiErrorMessage(error, 'Unable to logout'))
+    }
+  }
+
+  return (
+    <header className="sticky top-0 z-50 border-b border-[#272733]/80 bg-[#09090D]/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+      <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
+        <Logo />
+
+        <div className="hidden items-center gap-8 md:flex">
+          {links.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              className={({ isActive }) =>
+                `text-sm font-medium ${
+                  isActive ? 'text-[#C4B5FD]' : 'text-[#A1A1AA] hover:text-[#F5F3FF]'
+                }`
+              }
+            >
+              {link.label}
+            </NavLink>
+          ))}
+          {loading ? (
+            <span className="text-sm text-[#A1A1AA]">Checking session…</span>
+          ) : user ? (
+            <>
+              <NavLink
+                to="/profile"
+                className="text-sm font-medium text-[#C4B5FD] hover:text-[#F5F3FF]"
+              >
+                Profile
+              </NavLink>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="rounded-lg border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#F5F3FF] hover:bg-[#8B5CF6]/10"
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <NavLink
+              to="/login"
+              className="rounded-lg border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#F5F3FF] hover:border-[#8B5CF6] hover:bg-[#8B5CF6]/10"
+            >
+              Sign in
+            </NavLink>
+          )}
+          {logoutError ? (
+            <span role="alert" className="text-xs text-[#FCA5A5]">
+              {logoutError}
+            </span>
+          ) : null}
+        </div>
+
+        <button
+          ref={menuButtonRef}
+          type="button"
+          className="rounded-lg border border-[#272733] p-2 text-[#F5F3FF] md:hidden"
+          onClick={() => setIsOpen((open) => !open)}
+          aria-label={isOpen ? 'Close navigation' : 'Open navigation'}
+          aria-expanded={isOpen}
+          aria-controls="mobile-navigation"
+        >
+          {isOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
+      </nav>
+
+      {isOpen ? (
+        <div
+          id="mobile-navigation"
+          className="border-t border-[#272733] bg-[#09090D] px-5 py-5 md:hidden"
+        >
+          <div className="mx-auto flex max-w-7xl flex-col gap-4">
+            {links.map((link) => (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                onClick={closeMenu}
+                className="min-h-11 py-3 text-sm font-medium text-[#A1A1AA]"
+              >
+                {link.label}
+              </NavLink>
+            ))}
+            {loading ? (
+              <span className="min-h-11 py-3 text-sm text-[#A1A1AA]">Checking session…</span>
+            ) : user ? (
+              <>
+                <NavLink
+                  to="/profile"
+                  onClick={closeMenu}
+                  className="min-h-11 py-3 text-sm font-medium text-[#C4B5FD]"
+                >
+                  Profile
+                </NavLink>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="min-h-11 py-3 text-left text-sm font-medium text-[#C4B5FD]"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <NavLink
+                to="/login"
+                onClick={closeMenu}
+                className="min-h-11 py-3 text-sm font-medium text-[#C4B5FD]"
+              >
+                Sign in
+              </NavLink>
+            )}
+            {logoutError ? (
+              <span role="alert" className="text-xs text-[#FCA5A5]">
+                {logoutError}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </header>
+  )
+}
