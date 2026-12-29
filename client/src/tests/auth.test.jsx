@@ -42,7 +42,7 @@ function useAuthForTest() {
 }
 
 function AuthActions() {
-  const { user, login, logout } = useAuthForTest()
+  const { user, login, register, logout } = useAuthForTest()
 
   async function handleLogin() {
     try {
@@ -56,6 +56,15 @@ function AuthActions() {
     await logout()
   }
 
+  async function handleRegister() {
+    await register({
+      username: 'new_player',
+      email: 'new.player@example.com',
+      password: 'StrongPassword123!',
+      confirmPassword: 'StrongPassword123!',
+    })
+  }
+
   return (
     <>
       <span>{user ? user.username : 'unauthenticated'}</span>
@@ -64,6 +73,9 @@ function AuthActions() {
       </button>
       <button type="button" onClick={handleLogout}>
         Logout
+      </button>
+      <button type="button" onClick={handleRegister}>
+        Register
       </button>
     </>
   )
@@ -143,6 +155,7 @@ describe('AuthProvider', () => {
       username: 'logged_in_player',
       role: 'USER',
     })
+
     authApi.logout.mockResolvedValue()
     render(
       <AuthProvider>
@@ -158,6 +171,30 @@ describe('AuthProvider', () => {
     await waitFor(() => {
       expect(screen.getByText('unauthenticated')).toBeTruthy()
     })
+  })
+
+  test('registration does not call auth me to determine success', async () => {
+    authApi.getCurrentUser.mockRejectedValue({ response: { status: 401 } })
+    authApi.register.mockResolvedValue({
+      success: true,
+      message: 'If an account was created, sign in with your credentials',
+    })
+    render(
+      <AuthProvider>
+        <AuthActions />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('unauthenticated')).toBeTruthy()
+    })
+    authApi.getCurrentUser.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Register' }))
+
+    await waitFor(() => {
+      expect(authApi.register).toHaveBeenCalled()
+    })
+    expect(authApi.getCurrentUser).not.toHaveBeenCalled()
   })
 })
 

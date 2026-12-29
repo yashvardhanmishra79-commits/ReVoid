@@ -29,30 +29,13 @@ function setAuthenticationCookie(response, user) {
 }
 
 export async function register(req, res) {
-  const { user, duplicate } = await registerUser(req.body)
-
-  if (duplicate) {
-    const dummySubject = randomBytes(12).toString('hex')
-    setAuthenticationCookie(res, {
-      _id: { toString: () => dummySubject },
-      authSessionVersion: 0,
-    })
-    const csrfToken = rotateCsrfToken(res, 0)
-
-    res.status(201).json({
-      success: true,
-      message: 'If account was created, sign in with your credentials',
-      csrfToken,
-    })
-    return
-  }
-
-  setAuthenticationCookie(res, user)
-  const csrfToken = rotateCsrfToken(res, user.authSessionVersion)
+  await registerUser(req.body)
+  clearAuthCookie(res)
+  const csrfToken = rotateCsrfToken(res)
 
   res.status(201).json({
     success: true,
-    message: 'If account was created, sign in with your credentials',
+    message: 'If an account was created, sign in with your credentials',
     csrfToken,
   })
 }
@@ -148,4 +131,3 @@ export function getCsrfToken(_req, res) {
     csrfToken,
   })
 }
-import { randomBytes } from 'node:crypto'

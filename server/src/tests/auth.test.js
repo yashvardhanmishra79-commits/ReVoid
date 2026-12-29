@@ -160,7 +160,7 @@ test('registration succeeds and prevents public role escalation', async () => {
   assert.equal(body.user, undefined)
   assert.equal(body.accountCreated, undefined)
   assert.equal(body.csrfToken !== undefined, true)
-  assert.ok(jar.has(env.AUTH_COOKIE_NAME))
+  assert.equal(jar.has(env.AUTH_COOKIE_NAME), false)
 
   const escalationJar = new Map()
   const escalationToken = await getCsrfToken(escalationJar)
@@ -195,6 +195,11 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   assert.equal(duplicateEmailResponse.status, 201)
   const duplicateEmailBody = await duplicateEmailResponse.json()
   assert.deepEqual(Object.keys(duplicateEmailBody).sort(), ['csrfToken', 'message', 'success'])
+  assert.equal(
+    duplicateEmailBody.message,
+    'If an account was created, sign in with your credentials',
+  )
+  assert.equal(duplicateEmailJar.has(env.AUTH_COOKIE_NAME), false)
 
   const duplicateUsernameJar = new Map()
   const duplicateUsernameToken = await getCsrfToken(duplicateUsernameJar)
@@ -211,6 +216,11 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   assert.equal(duplicateUsernameResponse.status, 201)
   const duplicateUsernameBody = await duplicateUsernameResponse.json()
   assert.deepEqual(Object.keys(duplicateUsernameBody).sort(), ['csrfToken', 'message', 'success'])
+  assert.equal(
+    duplicateUsernameBody.message,
+    'If an account was created, sign in with your credentials',
+  )
+  assert.equal(duplicateUsernameJar.has(env.AUTH_COOKIE_NAME), false)
 
   const invalidEmailJar = new Map()
   const invalidEmailToken = await getCsrfToken(invalidEmailJar)
@@ -424,14 +434,15 @@ test('profile update validates UID and prevents protected field changes', async 
 })
 
 test('email verification policy blocks unverified existing JWTs', async () => {
-  const registrationJar = new Map()
-  const registrationResponse = await registerUser(registrationJar, {
+  const passwordHash = await hashPassword('StrongPassword123!')
+  const unverifiedUser = await User.create({
     username: 'unverified_player',
     email: 'unverified.player@example.com',
-    password: 'StrongPassword123!',
-    confirmPassword: 'StrongPassword123!',
+    passwordHash,
+    displayName: 'Unverified Player',
+    isEmailVerified: false,
   })
-  assert.equal(registrationResponse.status, 201)
+  const registrationJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(unverifiedUser)]])
 
   const meResponse = await request(registrationJar, '/api/v1/auth/me')
   assert.equal(meResponse.status, 200)
@@ -837,8 +848,16 @@ test('forgot password and verification requests return generic responses', async
   assert.deepEqual(Object.keys(knownForgotBody).sort(), Object.keys(forgotBody).sort())
   assert.equal(knownForgotBody.message, forgotBody.message)
 
+  const verificationPasswordHash = await hashPassword('StrongPassword123!')
+  await User.create({
+    username: 'verification_login',
+    email: 'verification.login@example.com',
+    passwordHash: verificationPasswordHash,
+    displayName: 'Verification Login',
+    isEmailVerified: true,
+  })
   const loginJar = new Map()
-  const loginResponse = await loginUser(loginJar, 'login_player', 'NewStrongPassword123!')
+  const loginResponse = await loginUser(loginJar, 'verification_login', 'StrongPassword123!')
   assert.equal(loginResponse.status, 200)
   const verificationCsrf = await getCsrfToken(loginJar)
   const verificationResponse = await request(loginJar, '/api/v1/auth/email-verification/request', {

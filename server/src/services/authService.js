@@ -21,6 +21,20 @@ function tokenExpiresAt(ttlMs) {
 
 export async function registerUser(input) {
   const passwordHash = await hashPassword(input.password)
+  const dummyToken = createRandomToken()
+  const dummyWork = Promise.all([
+    hashPassword('DummyRegistrationPasswordForTiming!123'),
+    User.countDocuments({ email: 'unknown-registration-dummy@example.invalid' }),
+    User.updateOne(
+      { email: 'unknown-registration-dummy@example.invalid' },
+      { $set: { updatedAt: new Date() } },
+    ),
+    sendEmailVerificationEmail({
+      email: 'unknown-registration-dummy@example.invalid',
+      token: dummyToken,
+      send: false,
+    }),
+  ])
 
   try {
     const user = await User.create({
@@ -39,11 +53,14 @@ export async function registerUser(input) {
     const emailVerificationSent = await sendEmailVerificationEmail({
       email: user.email,
       token: verificationToken,
+      send: true,
     })
 
+    await dummyWork
     return { user, emailVerificationSent }
   } catch (error) {
     if (isDuplicateKeyError(error)) {
+      await dummyWork
       return {
         user: null,
         duplicate: true,
@@ -144,9 +161,19 @@ export async function revokeUserSessions(userId) {
 
 export async function requestPasswordReset(email) {
   const user = await User.findOne({ email: email.trim().toLowerCase() })
-  const constantWork = Promise.all([
+  const dummyToken = createRandomToken()
+  const dummyWork = Promise.all([
     User.countDocuments({ email: 'unknown-reset-dummy@example.invalid' }),
     hashPassword('DummyResetPasswordForTiming!123'),
+    User.updateOne(
+      { email: 'unknown-reset-dummy@example.invalid' },
+      { $set: { updatedAt: new Date() } },
+    ),
+    sendPasswordResetEmail({
+      email: 'unknown-reset-dummy@example.invalid',
+      token: dummyToken,
+      send: false,
+    }),
   ])
 
   if (user) {
@@ -155,10 +182,10 @@ export async function requestPasswordReset(email) {
     user.passwordResetExpiresAt = tokenExpiresAt(env.PASSWORD_RESET_TOKEN_TTL_MS)
     await user.save()
 
-    await sendPasswordResetEmail({ email: user.email, token })
+    await sendPasswordResetEmail({ email: user.email, token, send: true })
   }
 
-  await constantWork
+  await dummyWork
 
   return { message: 'If an account exists, password reset instructions were sent' }
 }

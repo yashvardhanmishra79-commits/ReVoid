@@ -6,8 +6,8 @@ function buildUrl(baseUrl, token) {
   return url.toString()
 }
 
-export async function sendPasswordResetEmail({ email, token }) {
-  if (env.EMAIL_PROVIDER === 'disabled') {
+export async function sendPasswordResetEmail({ email, token, send = true }) {
+  if (!send || env.EMAIL_PROVIDER === 'disabled') {
     return false
   }
 
@@ -16,8 +16,8 @@ export async function sendPasswordResetEmail({ email, token }) {
   return false
 }
 
-export async function sendEmailVerificationEmail({ email, token }) {
-  if (env.EMAIL_PROVIDER === 'disabled') {
+export async function sendEmailVerificationEmail({ email, token, send = true }) {
+  if (!send || env.EMAIL_PROVIDER === 'disabled') {
     return false
   }
 
