@@ -91,10 +91,17 @@ export default function TournamentDetail() {
     try {
       const registration = await registerForTournament(tournament.id, {
         teamName: teamName || undefined,
-        teamMembers: teamMembers.split(',').map((member) => member.trim().toLowerCase()).filter(Boolean),
+        teamMembers: teamMembers
+          .split(',')
+          .map((member) => member.trim().toLowerCase())
+          .filter(Boolean),
       })
       setMyRegistration(registration)
-      setSuccess(registration.status === 'WAITLISTED' ? 'You have been added to the waitlist.' : 'Tournament registration submitted.')
+      setSuccess(
+        registration.status === 'WAITLISTED'
+          ? 'You have been added to the waitlist.'
+          : 'Tournament registration submitted.',
+      )
       setParticipants(await getTournamentParticipants(tournament.id))
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to register'))
@@ -104,6 +111,7 @@ export default function TournamentDetail() {
   }
 
   async function cancelRegistration() {
+    if (cancelling || submitting) return
     setError('')
     setSuccess('')
     setCancelling(true)
@@ -169,7 +177,9 @@ export default function TournamentDetail() {
               </div>
               <div>
                 <p className="text-xs text-[#A1A1AA]">Capacity</p>
-                <p className="mt-1 font-medium">{tournament.registeredCount ?? 0} / {tournament.maxParticipants}</p>
+                <p className="mt-1 font-medium">
+                  {tournament.registeredCount ?? 0} / {tournament.maxParticipants}
+                </p>
               </div>
               <div>
                 <p className="text-xs text-[#A1A1AA]">Entry fee</p>
@@ -219,15 +229,18 @@ export default function TournamentDetail() {
             ) : null}
             {isRegistered ? (
               <>
-                {isWaitlisted ? <p className="mt-4 text-sm text-[#FCD34D]">You are on the waitlist. An administrator can move you into an available slot.</p> : null}
+                {isWaitlisted ? (
+                  <p className="mt-4 text-sm text-[#FCD34D]">
+                    You are on the waitlist. An administrator can move you into an available slot.
+                  </p>
+                ) : null}
                 <button
-                type="button"
-                onClick={cancelRegistration}
-                disabled={cancelling}
-                aria-busy={cancelling}
-                className="mt-5 min-h-11 rounded-xl border border-[#FCA5A5]/40 px-5 py-3 text-sm font-semibold text-[#FCA5A5] disabled:cursor-wait disabled:opacity-60"
-              >
-                {cancelling ? 'Cancelling…' : 'Cancel registration'}
+                  type="button"
+                  onClick={cancelRegistration}
+                  disabled={cancelling}
+                  className="mt-5 min-h-11 rounded-xl border border-[#FCA5A5]/40 px-5 py-3 text-sm font-semibold text-[#FCA5A5]"
+                >
+                  {cancelling ? 'Cancelling…' : 'Cancel registration'}
                 </button>
               </>
             ) : (
@@ -254,7 +267,11 @@ export default function TournamentDetail() {
                   disabled={submitting || tournament.entryFee > 0}
                   className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
                 >
-                  {submitting ? 'Registering…' : tournament.entryFee > 0 ? 'Paid entry unavailable' : 'Register'}
+                  {submitting
+                    ? 'Registering…'
+                    : tournament.entryFee > 0
+                      ? 'Paid entry unavailable'
+                      : 'Register'}
                 </button>
               </form>
             )}

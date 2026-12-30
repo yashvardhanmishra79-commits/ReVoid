@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageShell } from '../components/common/PageShell.jsx'
 import { useAuth } from '../hooks/useAuth.js'
@@ -8,6 +9,7 @@ export default function Dashboard() {
   const { user } = useAuth()
   const [dashboard, setDashboard] = useState(null)
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
@@ -22,6 +24,8 @@ export default function Dashboard() {
         if (active) {
           setError(getApiErrorMessage(requestError, 'Unable to load dashboard'))
         }
+      } finally {
+        if (active) setLoading(false)
       }
     }
 
@@ -42,6 +46,11 @@ export default function Dashboard() {
         {error ? (
           <p role="alert" className="mb-5 text-[#FCA5A5]">
             {error}
+          </p>
+        ) : null}
+        {loading ? (
+          <p role="status" className="mb-5 text-sm text-[#A1A1AA]">
+            Loading dashboard…
           </p>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -127,4 +136,3 @@ export default function Dashboard() {
     </PageShell>
   )
 }
-import { useEffect, useState } from 'react'

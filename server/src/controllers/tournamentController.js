@@ -13,6 +13,7 @@ import {
   getPublicTournamentParticipants,
   getMyTournamentRegistration,
   listTournaments,
+  listAdminTournaments,
   registerForTournament,
   saveMatchResults,
   updateMatch,
@@ -22,6 +23,11 @@ import {
 
 export async function list(req, res) {
   const tournaments = await listTournaments(req.validatedQuery)
+  res.status(200).json({ success: true, tournaments })
+}
+
+export async function adminList(req, res) {
+  const tournaments = await listAdminTournaments(req.validatedQuery)
   res.status(200).json({ success: true, tournaments })
 }
 

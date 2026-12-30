@@ -82,10 +82,22 @@ test('authentication and CSRF cookie domains must match', () => {
 
 test('production requires HTTPS URLs, Resend and all Cloudinary settings', () => {
   const noEmail = environmentSchema.safeParse({ ...baseEnvironment, EMAIL_PROVIDER: 'disabled' })
-  const insecureReset = environmentSchema.safeParse({ ...baseEnvironment, PASSWORD_RESET_URL: 'http://app.example.com/reset-password' })
-  const missingCloudinary = environmentSchema.safeParse({ ...baseEnvironment, CLOUDINARY_BANNER_UPLOAD_PRESET: '' })
-  const localSender = environmentSchema.safeParse({ ...baseEnvironment, EMAIL_FROM: 'noreply@revoid.local' })
-  const noVerification = environmentSchema.safeParse({ ...baseEnvironment, REQUIRE_EMAIL_VERIFICATION: 'false' })
+  const insecureReset = environmentSchema.safeParse({
+    ...baseEnvironment,
+    PASSWORD_RESET_URL: 'http://app.example.com/reset-password',
+  })
+  const missingCloudinary = environmentSchema.safeParse({
+    ...baseEnvironment,
+    CLOUDINARY_BANNER_UPLOAD_PRESET: '',
+  })
+  const localSender = environmentSchema.safeParse({
+    ...baseEnvironment,
+    EMAIL_FROM: 'noreply@revoid.local',
+  })
+  const noVerification = environmentSchema.safeParse({
+    ...baseEnvironment,
+    REQUIRE_EMAIL_VERIFICATION: 'false',
+  })
   assert.equal(noEmail.success, false)
   assert.equal(insecureReset.success, false)
   assert.equal(missingCloudinary.success, false)

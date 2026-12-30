@@ -74,12 +74,6 @@ Malformed JSON receives a `400` response. Unknown routes receive a `404` respons
 Internal errors are logged without exposing sensitive details to clients.
 Oversized request bodies receive a `413` response.
 
-## Planned endpoints
-
-Future milestones will add versioned endpoints for tournaments, registrations,
-matches, results, leaderboards and administration. Endpoint contracts will be
-documented before those features are implemented.
-
 ## Authentication endpoints
 
 ### Registration and login
@@ -101,6 +95,7 @@ existence oracle, but duplicate UX feedback is generic.
 ## Tournament endpoints
 
 - `GET /api/v1/tournaments`
+- `GET /api/v1/tournaments/admin` (Super Admin; includes every lifecycle status)
 - `GET /api/v1/tournaments/:slug`
 - `GET /api/v1/tournaments/:id/registrations`
 - `GET /api/v1/tournaments/:id/matches`
@@ -171,3 +166,8 @@ They expire after `CSRF_TOKEN_TTL_MS` and are bound to the current auth session
 when used by authenticated routes. Login/register/forgot/reset/verify endpoints
 use an unbound pre-authentication token. Authentication state changes rotate
 the token.
+
+Tournament discovery accepts bounded `search`, `status`, `gameCompatibility`,
+`mode`, `page`, and `limit` query values. Super Admin tournament and user lists
+also accept bounded `page` and `limit` values. Invalid enum values, unknown query
+keys, and limits above 100 return HTTP 400.

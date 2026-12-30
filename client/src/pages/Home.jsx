@@ -35,6 +35,8 @@ const modes = [
 export default function Home() {
   const [tournaments, setTournaments] = useState([])
   const [standings, setStandings] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const featured = tournaments[0]
 
   useEffect(() => {
@@ -42,19 +44,23 @@ export default function Home() {
 
     async function load() {
       try {
-        const [tournamentData, leaderboardData] = await Promise.all([
+        const [tournamentResult, leaderboardResult] = await Promise.allSettled([
           getTournaments(),
           getGlobalLeaderboard(),
         ])
         if (active) {
-          setTournaments(tournamentData.slice(0, 3))
-          setStandings(leaderboardData.slice(0, 3))
+          if (tournamentResult.status === 'fulfilled') {
+            setTournaments(tournamentResult.value.slice(0, 3))
+          }
+          if (leaderboardResult.status === 'fulfilled') {
+            setStandings(leaderboardResult.value.slice(0, 3))
+          }
+          if (tournamentResult.status === 'rejected' || leaderboardResult.status === 'rejected') {
+            setLoadError('Some live tournament data could not be loaded. Please try again shortly.')
+          }
         }
-      } catch {
-        if (active) {
-          setTournaments([])
-          setStandings([])
-        }
+      } finally {
+        if (active) setLoading(false)
       }
     }
 
@@ -106,7 +112,8 @@ export default function Home() {
                 <div>
                   <p className="text-xs uppercase tracking-[0.2em] text-[#8B5CF6]">Featured</p>
                   <h2 className="mt-2 text-2xl font-semibold">
-                    {featured?.title ?? 'Tournament data loading'}
+                    {featured?.title ??
+                      (loading ? 'Tournament data loading' : 'No featured tournament')}
                   </h2>
                 </div>
                 <Trophy className="text-[#C4B5FD]" size={28} />
@@ -165,6 +172,19 @@ export default function Home() {
               </Link>
             ))}
           </div>
+          {loading ? (
+            <p role="status" className="mt-4 text-sm text-[#A1A1AA]">
+              Loading tournaments…
+            </p>
+          ) : null}
+          {loadError ? (
+            <p role="status" className="mt-4 text-sm text-[#FCD34D]">
+              {loadError}
+            </p>
+          ) : null}
+          {!loading && !loadError && tournaments.length === 0 ? (
+            <p className="text-sm text-[#A1A1AA]">No tournaments are currently listed.</p>
+          ) : null}
           <Link
             to="/tournaments"
             className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-[#C4B5FD]"
@@ -182,6 +202,14 @@ export default function Home() {
             description="Rankings will reward consistent, verified tournament performance across the supported formats."
           />
           <div className="card-border rounded-2xl p-5">
+            {loading && standings.length === 0 ? (
+              <p role="status" className="text-sm text-[#A1A1AA]">
+                Loading standings…
+              </p>
+            ) : null}
+            {!loading && standings.length === 0 ? (
+              <p className="text-sm text-[#A1A1AA]">No results have been recorded yet.</p>
+            ) : null}
             {standings.map((row) => (
               <div
                 key={row.rank}

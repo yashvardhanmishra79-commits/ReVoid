@@ -20,7 +20,6 @@ export function validateRequest(schema) {
 export function validateQuery(schema) {
   return (req, _res, next) => {
     const result = schema.safeParse(req.query)
-
     if (!result.success) {
       const firstIssue = result.error.issues[0]
       const field = firstIssue.path.join('.')
@@ -28,8 +27,18 @@ export function validateQuery(schema) {
       next(new HttpError(400, message))
       return
     }
-
     req.validatedQuery = result.data
+    next()
+  }
+}
+
+export function validateObjectIdParam(name = 'id') {
+  return (req, _res, next) => {
+    const value = req.params[name]
+    if (typeof value !== 'string' || !/^[a-f\d]{24}$/i.test(value)) {
+      next(new HttpError(400, `${name}: must be a valid identifier`))
+      return
+    }
     next()
   }
 }

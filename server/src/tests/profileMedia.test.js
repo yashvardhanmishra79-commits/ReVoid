@@ -13,7 +13,8 @@ process.env.CLOUDINARY_API_SECRET = 'cloudinary-test-secret'
 process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET = 'avatar_signed'
 process.env.CLOUDINARY_BANNER_UPLOAD_PRESET = 'banner_signed'
 
-const { createProfileMediaSignature } = await import('../services/profileMediaService.js')
+const { createProfileMediaSignature, isTrustedProfileMediaUrl } =
+  await import('../services/profileMediaService.js')
 const { updateProfileSchema } = await import('../validators/userValidators.js')
 
 test('profile image signatures are user-scoped and never expose the API secret', () => {
@@ -23,8 +24,12 @@ test('profile image signatures are user-scoped and never expose the API secret',
     'public_id=players/' + userId + '/avatar',
     'timestamp=' + signature.timestamp,
     'upload_preset=avatar_signed',
-  ].sort().join('&')
-  const expected = createHash('sha1').update(payload + process.env.CLOUDINARY_API_SECRET).digest('hex')
+  ]
+    .sort()
+    .join('&')
+  const expected = createHash('sha1')
+    .update(payload + process.env.CLOUDINARY_API_SECRET)
+    .digest('hex')
 
   assert.equal(signature.cloudName, 'revoidtest')
   assert.equal(signature.publicId, 'players/' + userId + '/avatar')
@@ -54,4 +59,50 @@ test('player profile restricts accent themes and requires HTTPS image URLs', () 
   assert.equal(insecureAvatar.success, false)
   assert.equal(foreignCloudAvatar.success, false)
   assert.equal(foreignHostAvatar.success, false)
+})
+
+test('profile media URL is restricted to this Cloudinary account and signed public-id path', () => {
+  const userId = '64b000000000000000000001'
+  const trusted = `https://res.cloudinary.com/revoidtest/image/upload/v123/players/${userId}/avatar.webp`
+  assert.equal(isTrustedProfileMediaUrl(trusted, userId, 'avatar'), true)
+  assert.equal(
+    isTrustedProfileMediaUrl(
+      `https://res.cloudinary.com/revoidtest.evil/image/upload/v123/players/${userId}/avatar.webp`,
+      userId,
+      'avatar',
+    ),
+    false,
+  )
+  assert.equal(
+    isTrustedProfileMediaUrl(
+      `https://res.cloudinary.com/revoidtest/image/upload/v123/players/another-user/avatar.webp`,
+      userId,
+      'avatar',
+    ),
+    false,
+  )
+  assert.equal(
+    isTrustedProfileMediaUrl(
+      `https://res.cloudinary.com/revoidtest/image/upload/v123/players/${userId}/banner.webp`,
+      userId,
+      'avatar',
+    ),
+    false,
+  )
+  assert.equal(
+    isTrustedProfileMediaUrl(
+      `https://res.cloudinary.com@evil.example/revoidtest/image/upload/players/${userId}/avatar.webp`,
+      userId,
+      'avatar',
+    ),
+    false,
+  )
+  assert.equal(
+    isTrustedProfileMediaUrl(
+      `http://res.cloudinary.com/revoidtest/image/upload/players/${userId}/avatar.webp`,
+      userId,
+      'avatar',
+    ),
+    false,
+  )
 })

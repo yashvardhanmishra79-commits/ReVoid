@@ -5,6 +5,11 @@ export async function getTournaments(params = {}) {
   return response.data.tournaments
 }
 
+export async function getAdminTournaments(params = {}) {
+  const response = await api.get('/tournaments/admin', { params })
+  return response.data.tournaments
+}
+
 export async function getTournament(slug) {
   const response = await api.get(`/tournaments/${slug}`)
   return response.data.tournament

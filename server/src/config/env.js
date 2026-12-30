@@ -214,7 +214,11 @@ export const environmentSchema = z
     EMAIL_VERIFICATION_TOKEN_TTL_MS: z.coerce.number().int().positive().default(86_400_000),
     CLOUDINARY_CLOUD_NAME: z.preprocess(
       (value) => (value === '' ? undefined : value),
-      z.string().trim().regex(/^[a-z0-9-]+$/i).optional(),
+      z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9-]+$/i)
+        .optional(),
     ),
     CLOUDINARY_API_KEY: optionalTextSchema,
     CLOUDINARY_API_SECRET: optionalTextSchema,
@@ -280,20 +284,40 @@ export const environmentSchema = z
         ['EMAIL_VERIFICATION_URL', value.EMAIL_VERIFICATION_URL],
       ]) {
         if (new URL(url).protocol !== 'https:') {
-          context.addIssue({ code: 'custom', path: [field], message: field + ' must use HTTPS in production' })
+          context.addIssue({
+            code: 'custom',
+            path: [field],
+            message: field + ' must use HTTPS in production',
+          })
         }
       }
       if (value.EMAIL_PROVIDER !== 'resend' || !value.EMAIL_API_KEY) {
-        context.addIssue({ code: 'custom', path: ['EMAIL_PROVIDER'], message: 'Configure a working Resend email provider in production' })
+        context.addIssue({
+          code: 'custom',
+          path: ['EMAIL_PROVIDER'],
+          message: 'Configure a working Resend email provider in production',
+        })
       }
       if (!value.REQUIRE_EMAIL_VERIFICATION) {
-        context.addIssue({ code: 'custom', path: ['REQUIRE_EMAIL_VERIFICATION'], message: 'Email verification must be enabled in production' })
+        context.addIssue({
+          code: 'custom',
+          path: ['REQUIRE_EMAIL_VERIFICATION'],
+          message: 'Email verification must be enabled in production',
+        })
       }
       if (value.EMAIL_API_URL && new URL(value.EMAIL_API_URL).protocol !== 'https:') {
-        context.addIssue({ code: 'custom', path: ['EMAIL_API_URL'], message: 'EMAIL_API_URL must use HTTPS in production' })
+        context.addIssue({
+          code: 'custom',
+          path: ['EMAIL_API_URL'],
+          message: 'EMAIL_API_URL must use HTTPS in production',
+        })
       }
       if (value.EMAIL_FROM.endsWith('.local')) {
-        context.addIssue({ code: 'custom', path: ['EMAIL_FROM'], message: 'EMAIL_FROM must use a verified sender domain' })
+        context.addIssue({
+          code: 'custom',
+          path: ['EMAIL_FROM'],
+          message: 'EMAIL_FROM must use a verified sender domain',
+        })
       }
     }
 
@@ -306,10 +330,18 @@ export const environmentSchema = z
     ]
     const configuredCloudinaryValues = cloudinaryValues.filter(Boolean).length
     if (configuredCloudinaryValues > 0 && configuredCloudinaryValues !== cloudinaryValues.length) {
-      context.addIssue({ code: 'custom', path: ['CLOUDINARY_CLOUD_NAME'], message: 'Configure all five Cloudinary variables together' })
+      context.addIssue({
+        code: 'custom',
+        path: ['CLOUDINARY_CLOUD_NAME'],
+        message: 'Configure all five Cloudinary variables together',
+      })
     }
     if (value.NODE_ENV === 'production' && configuredCloudinaryValues !== cloudinaryValues.length) {
-      context.addIssue({ code: 'custom', path: ['CLOUDINARY_CLOUD_NAME'], message: 'Cloudinary credentials and signed upload presets are required in production' })
+      context.addIssue({
+        code: 'custom',
+        path: ['CLOUDINARY_CLOUD_NAME'],
+        message: 'Cloudinary credentials and signed upload presets are required in production',
+      })
     }
 
     if (value.CSRF_COOKIE_SAME_SITE === 'none' && !value.CSRF_COOKIE_SECURE) {

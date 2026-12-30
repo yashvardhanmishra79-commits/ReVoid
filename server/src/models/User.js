@@ -67,7 +67,11 @@ const userSchema = new Schema(
       validate: {
         validator(value) {
           if (!value) return true
-          try { return new URL(value).protocol === 'https:' } catch { return false }
+          try {
+            return new URL(value).protocol === 'https:'
+          } catch {
+            return false
+          }
         },
         message: 'Avatar must be a valid HTTPS URL',
       },
@@ -79,7 +83,11 @@ const userSchema = new Schema(
       validate: {
         validator(value) {
           if (!value) return true
-          try { return new URL(value).protocol === 'https:' } catch { return false }
+          try {
+            return new URL(value).protocol === 'https:'
+          } catch {
+            return false
+          }
         },
         message: 'Banner must be a valid HTTPS URL',
       },

@@ -5,6 +5,8 @@ This checklist describes a split frontend/API deployment (for example, a static 
 ## 1. Provision dependencies
 
 - Create a MongoDB Atlas database and a least-privilege application database user.
+- Use a replica-set deployment (or `mongos`); standalone production MongoDB is
+  rejected at startup because registration integrity relies on transactions.
 - Create a Resend account, add a sending domain, and verify the sender address.
 - Create a Cloudinary account and two signed upload presets.
 - Use HTTPS custom domains for the frontend and API where possible.

@@ -16,36 +16,37 @@ export default function Tournaments() {
   useEffect(() => {
     let active = true
 
-    async function load() {
-      setLoading(true)
-      setError('')
+    const timer = setTimeout(
+      async () => {
+        setLoading(true)
+        setError('')
 
-      try {
-        const data = await getTournaments({
-          search,
-          gameCompatibility,
-          mode,
-          status,
-        })
-        if (active) {
-          setTournaments(data)
+        try {
+          const data = await getTournaments({
+            search,
+            gameCompatibility,
+            mode,
+            status,
+          })
+          if (active) {
+            setTournaments(data)
+          }
+        } catch (requestError) {
+          if (active) {
+            setError(getApiErrorMessage(requestError, 'Unable to load tournaments'))
+          }
+        } finally {
+          if (active) {
+            setLoading(false)
+          }
         }
-      } catch (requestError) {
-        if (active) {
-          setError(getApiErrorMessage(requestError, 'Unable to load tournaments'))
-        }
-      } finally {
-        if (active) {
-          setLoading(false)
-        }
-      }
-    }
-
-    const timer = setTimeout(() => void load(), search ? 250 : 0)
+      },
+      search ? 250 : 0,
+    )
 
     return () => {
-      active = false
       clearTimeout(timer)
+      active = false
     }
   }, [search, gameCompatibility, mode, status])
 

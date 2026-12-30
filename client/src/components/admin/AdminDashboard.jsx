@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getApiErrorMessage } from '../../services/api.js'
 import {
   createMatch,
@@ -7,8 +7,8 @@ import {
   getAdminAudit,
   getAdminOverview,
   getAdminUsers,
+  getAdminTournaments,
   getTournamentRegistrations,
-  getTournaments,
   saveMatchResults,
   updateAdminUserRole,
   updateAdminUserStatus,
@@ -26,6 +26,14 @@ export function AdminDashboard() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
+  const [submittingMatch, setSubmittingMatch] = useState(false)
+  const [submittingResult, setSubmittingResult] = useState(false)
+  const [updatingRegistrationId, setUpdatingRegistrationId] = useState('')
+  const [updatingTournamentId, setUpdatingTournamentId] = useState('')
+  const [userSearchInput, setUserSearchInput] = useState('')
+  const [userSearch, setUserSearch] = useState('')
+  const [userActiveFilter, setUserActiveFilter] = useState('')
+  const [userPage, setUserPage] = useState(1)
   const [form, setForm] = useState({
     title: '',
     slug: '',
@@ -69,7 +77,7 @@ export function AdminDashboard() {
     setLoading(true)
     setError('')
     try {
-      setTournaments(await getTournaments())
+      setTournaments(await getAdminTournaments())
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to load tournaments'))
     } finally {
@@ -77,17 +85,23 @@ export function AdminDashboard() {
     }
   }
 
-  async function loadUsers() {
+  const loadUsers = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      setUsers(await getAdminUsers())
+      setUsers(
+        await getAdminUsers({
+          search: userSearch || undefined,
+          isActive: userActiveFilter || undefined,
+          page: userPage,
+        }),
+      )
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to load users'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [userActiveFilter, userPage, userSearch])
 
   async function loadAudit() {
     setLoading(true)
@@ -117,7 +131,7 @@ export function AdminDashboard() {
     return () => {
       clearTimeout(timer)
     }
-  }, [tab])
+  }, [tab, loadUsers, userSearch, userActiveFilter, userPage])
 
   function updateForm(event) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -145,19 +159,18 @@ export function AdminDashboard() {
     }
   }
 
-  async function editTournament(tournament) {
+  async function editTournament(tournament, status) {
     setError('')
     setSuccess('')
+    setUpdatingTournamentId(tournament.id)
     try {
-      await updateTournament(tournament.id, {
-        title: tournament.title,
-        description: tournament.description,
-        status: tournament.status === 'DRAFT' ? 'UPCOMING' : tournament.status,
-      })
+      await updateTournament(tournament.id, { status })
       setSuccess('Tournament updated.')
       await loadTournaments()
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to update tournament'))
+    } finally {
+      setUpdatingTournamentId('')
     }
   }
 
@@ -187,6 +200,7 @@ export function AdminDashboard() {
 
   async function changeRegistration(registrationId, status) {
     setError('')
+    setUpdatingRegistrationId(registrationId)
     try {
       await updateRegistrationStatus(registrationId, status)
       setParticipants((current) =>
@@ -197,13 +211,17 @@ export function AdminDashboard() {
       setSuccess('Participant status updated.')
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to update participant'))
+    } finally {
+      setUpdatingRegistrationId('')
     }
   }
 
   async function submitMatch(event) {
     event.preventDefault()
+    if (submittingMatch) return
     setError('')
     setSuccess('')
+    setSubmittingMatch(true)
     try {
       await createMatch(matchForm.tournamentId, {
         stage: matchForm.stage,
@@ -213,13 +231,17 @@ export function AdminDashboard() {
       setSuccess('Match created.')
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to create match'))
+    } finally {
+      setSubmittingMatch(false)
     }
   }
 
   async function submitResult(event) {
     event.preventDefault()
+    if (submittingResult) return
     setError('')
     setSuccess('')
+    setSubmittingResult(true)
     try {
       await saveMatchResults(resultForm.matchId, [
         {
@@ -232,6 +254,8 @@ export function AdminDashboard() {
       setSuccess('Match result saved.')
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to save result'))
+    } finally {
+      setSubmittingResult(false)
     }
   }
 
@@ -308,13 +332,28 @@ export function AdminDashboard() {
                   {tournament.status} · {tournament.mode} · {tournament.gameCompatibility}
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => editTournament(tournament)}
-                    className="min-h-11 rounded-xl border border-[#8B5CF6]/50 px-4 text-sm text-[#C4B5FD]"
-                  >
-                    Edit status
-                  </button>
+                  <label className="flex min-h-11 items-center gap-2 rounded-xl border border-[#272733] px-3 text-xs text-[#A1A1AA]">
+                    Status
+                    <select
+                      aria-label={`Change ${tournament.title} status`}
+                      value={tournament.status}
+                      disabled={updatingTournamentId === tournament.id}
+                      onChange={(event) => editTournament(tournament, event.target.value)}
+                      className="min-h-9 max-w-48 bg-[#09090D] px-2 text-sm text-[#F5F3FF]"
+                    >
+                      {[
+                        tournament.status,
+                        ...({
+                          DRAFT: ['UPCOMING', 'CANCELLED'],
+                          UPCOMING: ['REGISTRATION_OPEN', 'CANCELLED'],
+                          REGISTRATION_OPEN: ['UPCOMING', 'ONGOING', 'CANCELLED'],
+                          ONGOING: ['COMPLETED', 'CANCELLED'],
+                        }[tournament.status] ?? []),
+                      ].map((status) => (
+                        <option key={status}>{status}</option>
+                      ))}
+                    </select>
+                  </label>
                   <button
                     type="button"
                     onClick={() => removeTournament(tournament)}
@@ -387,10 +426,6 @@ export function AdminDashboard() {
             >
               <option>DRAFT</option>
               <option>UPCOMING</option>
-              <option>REGISTRATION_OPEN</option>
-              <option>ONGOING</option>
-              <option>COMPLETED</option>
-              <option>CANCELLED</option>
             </select>
             <input
               name="startAt"
@@ -436,6 +471,7 @@ export function AdminDashboard() {
                     <span>{participant.user?.displayName || participant.user?.username}</span>
                     <select
                       value={participant.status}
+                      disabled={updatingRegistrationId === participant.id}
                       onChange={(event) => changeRegistration(participant.id, event.target.value)}
                       className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-3 text-sm text-[#F5F3FF]"
                     >
@@ -451,47 +487,113 @@ export function AdminDashboard() {
         </div>
       ) : null}
       {tab === 'users' ? (
-        <div className="card-border overflow-x-auto rounded-2xl">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#272733] text-[#A1A1AA]">
-                <th className="p-4">User</th>
-                <th>Role</th>
-                <th>Active</th>
-                <th>Verified</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((account) => (
-                <tr key={account.id} className="border-b border-[#272733] last:border-0">
-                  <td className="p-4">
-                    <p className="font-medium">{account.username}</p>
-                    <p className="text-xs text-[#A1A1AA]">{account.email}</p>
-                  </td>
-                  <td>
-                    <select
-                      value={account.role}
-                      onChange={(event) => changeRole(account.id, event.target.value)}
-                      className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-3"
-                    >
-                      <option>USER</option>
-                      <option>SUPER_ADMIN</option>
-                    </select>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => changeStatus(account.id, !account.isActive)}
-                      className="min-h-11 rounded-xl border border-[#272733] px-3"
-                    >
-                      {account.isActive ? 'Active' : 'Inactive'}
-                    </button>
-                  </td>
-                  <td className="p-4">{account.isEmailVerified ? 'Yes' : 'No'}</td>
+        <div>
+          <form
+            className="mb-4 flex flex-col gap-3 sm:flex-row"
+            onSubmit={(event) => {
+              event.preventDefault()
+              setUserPage(1)
+              setUserSearch(userSearchInput.trim())
+            }}
+          >
+            <label className="sr-only" htmlFor="admin-user-search">
+              Search players
+            </label>
+            <input
+              id="admin-user-search"
+              value={userSearchInput}
+              onChange={(event) => setUserSearchInput(event.target.value)}
+              placeholder="Search username or email"
+              maxLength={80}
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#272733] bg-[#09090D] px-4 text-sm"
+            />
+            <label className="sr-only" htmlFor="admin-user-active">
+              Filter by account status
+            </label>
+            <select
+              id="admin-user-active"
+              value={userActiveFilter}
+              onChange={(event) => {
+                setUserPage(1)
+                setUserActiveFilter(event.target.value)
+              }}
+              className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-4 text-sm"
+            >
+              <option value="">All account states</option>
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
+            </select>
+            <button
+              type="submit"
+              className="min-h-11 rounded-xl bg-[#8B5CF6] px-5 text-sm font-semibold text-white"
+            >
+              Search
+            </button>
+          </form>
+          <div className="card-border overflow-x-auto rounded-2xl">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#272733] text-[#A1A1AA]">
+                  <th className="p-4">User</th>
+                  <th>Role</th>
+                  <th>Active</th>
+                  <th>Verified</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {users.map((account) => (
+                  <tr key={account.id} className="border-b border-[#272733] last:border-0">
+                    <td className="p-4">
+                      <p className="font-medium">{account.username}</p>
+                      <p className="text-xs text-[#A1A1AA]">{account.email}</p>
+                    </td>
+                    <td>
+                      <select
+                        value={account.role}
+                        onChange={(event) => changeRole(account.id, event.target.value)}
+                        className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-3"
+                      >
+                        <option>USER</option>
+                        <option>SUPER_ADMIN</option>
+                      </select>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() => changeStatus(account.id, !account.isActive)}
+                        className="min-h-11 rounded-xl border border-[#272733] px-3"
+                      >
+                        {account.isActive ? 'Active' : 'Inactive'}
+                      </button>
+                    </td>
+                    <td className="p-4">{account.isEmailVerified ? 'Yes' : 'No'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {users.length === 0 ? (
+              <p className="p-5 text-sm text-[#A1A1AA]">No users match these filters.</p>
+            ) : null}
+          </div>
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              disabled={userPage <= 1 || loading}
+              onClick={() => setUserPage((page) => Math.max(1, page - 1))}
+              className="min-h-11 rounded-xl border border-[#272733] px-4 text-sm disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <span className="text-sm text-[#A1A1AA]">Page {userPage}</span>
+            <button
+              type="button"
+              disabled={users.length < 100 || loading}
+              onClick={() => setUserPage((page) => page + 1)}
+              className="min-h-11 rounded-xl border border-[#272733] px-4 text-sm disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
         </div>
       ) : null}
       {tab === 'audit' ? (
@@ -559,9 +661,10 @@ export function AdminDashboard() {
             </label>
             <button
               type="submit"
-              className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white"
+              disabled={submittingMatch}
+              className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
             >
-              Create match
+              {submittingMatch ? 'Creating match…' : 'Create match'}
             </button>
           </form>
           <form onSubmit={submitResult} className="card-border space-y-4 rounded-2xl p-5 sm:p-6">
@@ -605,9 +708,10 @@ export function AdminDashboard() {
             ))}
             <button
               type="submit"
-              className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white"
+              disabled={submittingResult}
+              className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
             >
-              Save result
+              {submittingResult ? 'Saving result…' : 'Save result'}
             </button>
           </form>
         </div>

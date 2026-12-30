@@ -3,6 +3,7 @@ import User from '../models/User.js'
 import { HttpError } from '../utils/httpError.js'
 import { createRandomToken, hashToken } from '../utils/token.js'
 import { sendEmailVerificationEmail, sendPasswordResetEmail } from './emailService.js'
+import { isTrustedProfileMediaUrl } from './profileMediaService.js'
 import { hashPassword, verifyPassword } from './passwordService.js'
 
 const dummyPasswordHashPromise = hashPassword('DummyPasswordForTiming!123')
@@ -118,6 +119,15 @@ export async function updateUserProfile(userId, input) {
 
   if (!user || !user.isActive) {
     throw new HttpError(401, 'Authentication required')
+  }
+
+  for (const field of ['avatar', 'banner']) {
+    if (input[field] && !isTrustedProfileMediaUrl(input[field], userId, field)) {
+      throw new HttpError(
+        400,
+        `${field === 'avatar' ? 'Avatar' : 'Banner'} must be a Cloudinary image uploaded to your profile`,
+      )
+    }
   }
 
   for (const [field, value] of Object.entries(input)) {

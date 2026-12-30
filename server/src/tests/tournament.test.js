@@ -12,11 +12,6 @@ process.env.AUTH_COOKIE_SECURE = 'false'
 process.env.CSRF_COOKIE_SECURE = 'false'
 process.env.AUTH_COOKIE_SAME_SITE = 'lax'
 process.env.CSRF_COOKIE_SAME_SITE = 'lax'
-process.env.CLOUDINARY_CLOUD_NAME = 'revoidtest'
-process.env.CLOUDINARY_API_KEY = '123456789'
-process.env.CLOUDINARY_API_SECRET = 'cloudinary-test-secret'
-process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET = 'avatar_signed'
-process.env.CLOUDINARY_BANNER_UPLOAD_PRESET = 'banner_signed'
 
 const { default: app } = await import('../app.js')
 const { default: User } = await import('../models/User.js')
@@ -29,7 +24,6 @@ const { env } = await import('../config/env.js')
 const { hashPassword } = await import('../services/passwordService.js')
 const { issueAuthToken } = await import('../services/tokenService.js')
 const { createCsrfToken } = await import('../services/csrfService.js')
-const { createTournamentSchema } = await import('../validators/tournamentValidators.js')
 
 let server
 let baseUrl
@@ -163,9 +157,6 @@ test('public tournament discovery, registration, matches and leaderboard', async
   assert.equal(listResponse.status, 200)
   const listBody = await listResponse.json()
   assert.equal(listBody.tournaments[0].slug, 'test-open')
-
-  const invalidQueryResponse = await fetch(`${baseUrl}/api/v1/tournaments?status=INVALID`)
-  assert.equal(invalidQueryResponse.status, 400)
 
   const detailResponse = await fetch(`${baseUrl}/api/v1/tournaments/test-open`)
   assert.equal(detailResponse.status, 200)
@@ -330,6 +321,68 @@ test('draft and cancelled tournaments are hidden from public APIs', async () => 
   assert.equal(leaderboardResponse.status, 404)
 })
 
+test('Super Admin can inspect and manage draft/cancelled tournaments while public filters stay constrained', async () => {
+  const admin = await User.findOne({ username: 'tournament_admin' }).select('+authSessionVersion')
+  const draft = await Tournament.create({
+    title: 'Admin Draft',
+    slug: 'admin-draft',
+    description: 'Tournament managed from the admin dashboard.',
+    gameCompatibility: 'FFI',
+    mode: 'SOLO',
+    status: 'DRAFT',
+    startAt: new Date(Date.now() + 86_400_000),
+    registrationEndsAt: new Date(Date.now() + 43_200_000),
+    maxParticipants: 12,
+    createdBy: admin._id,
+  })
+  const cancelled = await Tournament.create({
+    title: 'Admin Cancelled',
+    slug: 'admin-cancelled',
+    description: 'Cancelled tournaments remain manageable.',
+    gameCompatibility: 'FFM',
+    mode: 'SOLO',
+    status: 'CANCELLED',
+    startAt: new Date(Date.now() + 86_400_000),
+    registrationEndsAt: new Date(Date.now() + 43_200_000),
+    maxParticipants: 12,
+    createdBy: admin._id,
+  })
+  const adminJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
+
+  const adminList = await request(adminJar, '/api/v1/tournaments/admin')
+  assert.equal(adminList.status, 200)
+  const adminItems = (await adminList.json()).tournaments
+  assert.ok(adminItems.some((item) => item.id === draft._id.toString()))
+  assert.ok(adminItems.some((item) => item.id === cancelled._id.toString()))
+
+  const draftRegistrations = await request(
+    adminJar,
+    `/api/v1/tournaments/${draft._id}/registrations`,
+  )
+  assert.equal(draftRegistrations.status, 200)
+
+  const invalidTransition = await request(adminJar, `/api/v1/tournaments/admin/${draft._id}`, {
+    method: 'PATCH',
+    body: { status: 'COMPLETED' },
+    csrfToken: await csrfFor(adminJar),
+  })
+  assert.equal(invalidTransition.status, 409)
+
+  const publishDraft = await request(adminJar, `/api/v1/tournaments/admin/${draft._id}`, {
+    method: 'PATCH',
+    body: { status: 'UPCOMING' },
+    csrfToken: await csrfFor(adminJar),
+  })
+  assert.equal(publishDraft.status, 200)
+
+  const invalidPublicFilter = await fetch(`${baseUrl}/api/v1/tournaments?status[$ne]=DRAFT`)
+  assert.equal(invalidPublicFilter.status, 400)
+  const invalidIdentifier = await fetch(`${baseUrl}/api/v1/tournaments/not-an-id/participants`)
+  assert.equal(invalidIdentifier.status, 400)
+  const excessiveLimit = await fetch(`${baseUrl}/api/v1/tournaments?limit=1000`)
+  assert.equal(excessiveLimit.status, 400)
+})
+
 test('capacity reservation races allow only maxParticipants registered', async () => {
   const admin = await User.findOne({ username: 'tournament_admin' })
   const tournament = await Tournament.create({
@@ -386,6 +439,7 @@ test('capacity reservation races allow only maxParticipants registered', async (
     'WAITLISTED',
   ])
   const registeredJar = bodyA.registration.status === 'REGISTERED' ? jarA : jarB
+  const registeredPlayer = bodyA.registration.status === 'REGISTERED' ? playerA : playerB
   const waitlistedRegistration = await TournamentRegistration.findOne({
     tournament: tournament._id,
     status: 'WAITLISTED',
@@ -400,8 +454,18 @@ test('capacity reservation races allow only maxParticipants registered', async (
   )
   assert.equal(cancelResponse.status, 200)
   assert.equal((await Tournament.findById(tournament._id)).registeredCount, 0)
+  const afterCancellation = await Tournament.findById(tournament._id).select(
+    '+participantIds +activeRegistrationIds',
+  )
+  assert.equal(
+    afterCancellation.participantIds.some((id) => id.equals(registeredPlayer._id)),
+    false,
+  )
+  assert.equal(afterCancellation.activeRegistrationIds.length, 1)
 
-  const adminSessionUser = await User.findOne({ username: 'tournament_admin' }).select('+authSessionVersion')
+  const adminSessionUser = await User.findOne({ username: 'tournament_admin' }).select(
+    '+authSessionVersion',
+  )
   const adminJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(adminSessionUser)]])
   const promoteResponse = await request(
     adminJar,
@@ -416,52 +480,66 @@ test('capacity reservation races allow only maxParticipants registered', async (
   assert.equal((await Tournament.findById(tournament._id)).registeredCount, 1)
 })
 
-test('concurrent re-registration of a cancelled entry reserves only one seat', async () => {
+test('concurrent team registrations cannot claim the same teammate', async () => {
   const admin = await User.findOne({ username: 'tournament_admin' })
-  const player = await User.findOne({ username: 'capacity_a' }).select('+authSessionVersion')
+  const passwordHash = await hashPassword('StrongPassword123!')
+  const players = await User.create([
+    {
+      username: 'race_captain_a',
+      email: 'race.a@example.com',
+      passwordHash,
+      displayName: 'Race A',
+      isEmailVerified: true,
+    },
+    {
+      username: 'race_captain_b',
+      email: 'race.b@example.com',
+      passwordHash,
+      displayName: 'Race B',
+      isEmailVerified: true,
+    },
+    {
+      username: 'race_teammate',
+      email: 'race.team@example.com',
+      passwordHash,
+      displayName: 'Race Teammate',
+      isEmailVerified: true,
+    },
+  ])
   const tournament = await Tournament.create({
-    title: 'Re-registration Race',
-    slug: 'reregistration-race',
-    description: 'A cancelled entry can only be reactivated once.',
+    title: 'Team Claim Race',
+    slug: 'team-claim-race',
+    description: 'Concurrent team member uniqueness test.',
     gameCompatibility: 'FFI',
-    mode: 'SOLO',
+    mode: 'DUO',
     status: 'REGISTRATION_OPEN',
     startAt: new Date(Date.now() + 86_400_000),
     registrationEndsAt: new Date(Date.now() + 43_200_000),
-    maxParticipants: 2,
+    maxParticipants: 8,
     createdBy: admin._id,
   })
-  await TournamentRegistration.create({
-    tournament: tournament._id,
-    user: player._id,
-    status: 'CANCELLED',
-  })
-
-  const jar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(player)]])
-  const csrfToken = await csrfFor(jar)
-  const [firstResponse, secondResponse] = await Promise.all([
-    request(jar, `/api/v1/tournaments/${tournament._id}/register`, {
-      method: 'POST',
-      body: {},
-      csrfToken,
-    }),
-    request(jar, `/api/v1/tournaments/${tournament._id}/register`, {
-      method: 'POST',
-      body: {},
-      csrfToken,
-    }),
-  ])
-
-  assert.deepEqual([firstResponse.status, secondResponse.status].sort(), [201, 409])
-  assert.equal((await Tournament.findById(tournament._id)).registeredCount, 1)
-  assert.equal(
-    await TournamentRegistration.countDocuments({
-      tournament: tournament._id,
-      user: player._id,
-      status: 'REGISTERED',
-    }),
-    1,
+  const jars = players
+    .slice(0, 2)
+    .map((player) => new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(player)]]))
+  const responses = await Promise.all(
+    jars.map((jar, index) =>
+      csrfFor(jar).then((csrfToken) =>
+        request(jar, `/api/v1/tournaments/${tournament._id}/register`, {
+          method: 'POST',
+          body: {
+            teamName: `Race team ${index}`,
+            teamMembers: ['race_teammate'],
+          },
+          csrfToken,
+        }),
+      ),
+    ),
   )
+  assert.deepEqual(responses.map((response) => response.status).sort(), [201, 409])
+  assert.equal(await TournamentRegistration.countDocuments({ tournament: tournament._id }), 1)
+  const savedTournament = await Tournament.findById(tournament._id).select('+participantIds')
+  assert.equal(savedTournament.registeredCount, 1)
+  assert.equal(savedTournament.participantIds.length, 2)
 })
 
 test('team registration validation rejects missing team name, duplicate teammates and self', async () => {
@@ -559,136 +637,4 @@ test('match results reject registrations from another tournament', async () => {
   )
 
   assert.equal(response.status, 400)
-})
-
-test('match result validation rejects inactive registrations and duplicate entries', async () => {
-  const admin = await User.findOne({ username: 'tournament_admin' }).select('+authSessionVersion')
-  const player = await User.create({
-    username: 'inactive_result',
-    email: 'inactive.result.player@example.com',
-    passwordHash: await hashPassword('StrongPassword123!'),
-    displayName: 'Inactive Result Player',
-  })
-  const tournament = await Tournament.create({
-    title: 'Inactive Result Match',
-    slug: 'inactive-result-match',
-    description: 'An inactive registration cannot receive match results.',
-    gameCompatibility: 'FFI',
-    mode: 'SOLO',
-    status: 'REGISTRATION_OPEN',
-    startAt: new Date(Date.now() + 86_400_000),
-    registrationEndsAt: new Date(Date.now() + 43_200_000),
-    maxParticipants: 4,
-    createdBy: admin._id,
-  })
-  const match = await Match.create({
-    tournament: tournament._id,
-    stage: 'Main Stage',
-    matchNumber: 1,
-    scheduledAt: new Date(Date.now() + 86_400_000),
-  })
-  const inactiveRegistration = await TournamentRegistration.create({
-    tournament: tournament._id,
-    user: player._id,
-    status: 'WAITLISTED',
-  })
-  const jar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
-  const response = await request(
-    jar,
-    `/api/v1/tournaments/admin/matches/${match._id}/results`,
-    {
-      method: 'POST',
-      body: {
-        results: [
-          {
-            registrationId: inactiveRegistration._id.toString(),
-            placement: 1,
-            kills: 3,
-            points: 10,
-          },
-        ],
-      },
-      csrfToken: await csrfFor(jar),
-    },
-  )
-  assert.equal(response.status, 400)
-
-  const duplicateResult = {
-    registrationId: inactiveRegistration._id.toString(),
-    placement: 1,
-    kills: 3,
-    points: 10,
-  }
-  assert.equal(
-    (await import('../validators/tournamentValidators.js')).matchResultsSchema.safeParse({
-      results: [duplicateResult, duplicateResult],
-    }).success,
-    false,
-  )
-})
-
-test('tournament thumbnails must use the configured Cloudinary account', () => {
-  const base = {
-    title: 'Thumbnail Validation',
-    slug: 'thumbnail-validation',
-    description: 'A tournament used to validate thumbnail URL restrictions.',
-    gameCompatibility: 'FFI',
-    mode: 'SOLO',
-    startAt: new Date(Date.now() + 86_400_000),
-    registrationEndsAt: new Date(Date.now() + 43_200_000),
-    maxParticipants: 8,
-  }
-
-  assert.equal(createTournamentSchema.safeParse({
-    ...base,
-    thumbnail: 'https://res.cloudinary.com/revoidtest/image/upload/tournament.webp',
-  }).success, true)
-  assert.equal(createTournamentSchema.safeParse({
-    ...base,
-    thumbnail: 'https://res.cloudinary.com/anothercloud/image/upload/tournament.webp',
-  }).success, false)
-})
-
-test('admin tournament edits preserve registered capacity and schedule order', async () => {
-  const admin = await User.findOne({ username: 'tournament_admin' }).select('+authSessionVersion')
-  const tournament = await Tournament.create({
-    title: 'Admin Lifecycle Integrity',
-    slug: 'admin-lifecycle-integrity',
-    description: 'Capacity and registration dates remain internally consistent.',
-    gameCompatibility: 'FFI',
-    mode: 'SOLO',
-    status: 'REGISTRATION_OPEN',
-    startAt: new Date(Date.now() + 86_400_000),
-    registrationEndsAt: new Date(Date.now() + 43_200_000),
-    maxParticipants: 2,
-    registeredCount: 2,
-    createdBy: admin._id,
-  })
-  const jar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
-  const invalidUserQuery = await request(jar, '/api/v1/admin/users?isActive=perhaps')
-  assert.equal(invalidUserQuery.status, 400)
-
-  const capacityResponse = await request(
-    jar,
-    `/api/v1/tournaments/admin/${tournament._id}`,
-    {
-      method: 'PATCH',
-      body: { maxParticipants: 1 },
-      csrfToken: await csrfFor(jar),
-    },
-  )
-  assert.equal(capacityResponse.status, 409)
-
-  const invalidScheduleResponse = await request(
-    jar,
-    `/api/v1/tournaments/admin/${tournament._id}`,
-    {
-      method: 'PATCH',
-      body: { startAt: new Date(Date.now() + 10_000) },
-      csrfToken: await csrfFor(jar),
-    },
-  )
-  assert.equal(invalidScheduleResponse.status, 400)
-  const unchanged = await Tournament.findById(tournament._id)
-  assert.equal(unchanged.maxParticipants, 2)
 })

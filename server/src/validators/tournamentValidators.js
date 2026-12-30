@@ -1,25 +1,19 @@
 import { z } from 'zod'
-import { isCloudinaryImageUrl } from '../utils/cloudinaryImageUrl.js'
 
 const dateSchema = z.coerce.date()
-
-export const tournamentListQuerySchema = z
-  .object({
-    search: z.string().trim().max(100).optional(),
-    status: z.enum(['UPCOMING', 'REGISTRATION_OPEN', 'ONGOING', 'COMPLETED']).optional(),
-    gameCompatibility: z.enum(['FFI', 'FFM', 'BOTH']).optional(),
-    mode: z.enum(['SOLO', 'DUO', 'SQUAD', 'CLASH_SQUAD']).optional(),
-  })
-  .strict()
 
 const createTournamentBaseSchema = z
   .object({
     title: z.string().trim().min(3).max(100),
-    slug: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .regex(/^[a-z0-9-]+$/),
+    slug: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[a-z0-9-]+$/)
+        .optional(),
+    ),
     description: z.string().trim().min(10).max(4000),
     gameCompatibility: z.enum(['FFI', 'FFM', 'BOTH']),
     mode: z.enum(['SOLO', 'DUO', 'SQUAD', 'CLASH_SQUAD']),
@@ -39,12 +33,16 @@ const createTournamentBaseSchema = z
       .trim()
       .url()
       .max(2048)
-      .refine(isCloudinaryImageUrl, 'Thumbnail must be an image hosted by the configured Cloudinary account')
+      .refine((value) => new URL(value).protocol === 'https:', 'Thumbnail URL must use HTTPS')
       .optional(),
   })
   .strict()
 
 export const createTournamentSchema = createTournamentBaseSchema
+  .refine((value) => ['DRAFT', 'UPCOMING'].includes(value.status), {
+    path: ['status'],
+    message: 'New tournaments must start as DRAFT or UPCOMING',
+  })
   .refine((value) => value.registrationEndsAt <= value.startAt, {
     path: ['registrationEndsAt'],
     message: 'Registration end must be before tournament start',
@@ -53,6 +51,43 @@ export const createTournamentSchema = createTournamentBaseSchema
     path: ['entryFee'],
     message: 'Paid tournaments are disabled until payment processing is implemented',
   })
+
+const tournamentQuerySchema = z
+  .object({
+    search: z.string().trim().max(80).optional(),
+    status: z.enum(['UPCOMING', 'REGISTRATION_OPEN', 'ONGOING', 'COMPLETED']).optional(),
+    gameCompatibility: z.enum(['FFI', 'FFM', 'BOTH']).optional(),
+    mode: z.enum(['SOLO', 'DUO', 'SQUAD', 'CLASH_SQUAD']).optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(100),
+  })
+  .strict()
+
+export const listTournamentsQuerySchema = tournamentQuerySchema
+
+export const listAdminTournamentsQuerySchema = z
+  .object({
+    search: z.string().trim().max(80).optional(),
+    status: z
+      .enum(['DRAFT', 'UPCOMING', 'REGISTRATION_OPEN', 'ONGOING', 'COMPLETED', 'CANCELLED'])
+      .optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(100),
+  })
+  .strict()
+
+export const listAdminUsersQuerySchema = z
+  .object({
+    search: z.string().trim().max(80).optional(),
+    role: z.enum(['USER', 'SUPER_ADMIN']).optional(),
+    isActive: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(100),
+  })
+  .strict()
 
 export const updateTournamentSchema = createTournamentBaseSchema
   .partial()
@@ -96,10 +131,6 @@ export const matchResultsSchema = z
   .object({
     results: z.array(matchResultSchema).min(1).max(100),
   })
-  .refine(
-    ({ results }) => new Set(results.map((result) => result.registrationId)).size === results.length,
-    { path: ['results'], message: 'Each registration can only appear once per match' },
-  )
   .strict()
 
 export const updateRegistrationStatusSchema = z

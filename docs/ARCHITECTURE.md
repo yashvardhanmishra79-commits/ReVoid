@@ -36,9 +36,9 @@ and utilities:
 The HTTP server is created only after MongoDB connects. The server registers
 explicit HTTP listen-error handling and performs bounded graceful shutdown.
 
-Future domain modules should place business logic in services and keep controllers
-thin. Models, validators, jobs, sockets, and tests will be added as their
-corresponding milestones require them.
+Domain behavior is implemented in services; controllers translate validated
+requests into consistent HTTP responses. Models, validators and integration
+tests cover the current authentication, tournament and administration modules.
 
 Authentication services contain account, password, reset and verification logic.
 Controllers remain thin and only handle HTTP concerns.
@@ -102,15 +102,7 @@ accessible.
 - Profile media uses short-lived Cloudinary signed-upload signatures; only HTTPS image URLs are persisted.
 - Player appearance includes avatar, banner, bio and an allow-listed accent theme.
 
-## Planned modules
+## Out-of-scope functionality
 
-- Authentication and authorization
-- Player profiles
-- Tournament configuration and registration
-- Match management and results
-- Leaderboards
-- Administrative controls
-- Approved payment infrastructure
-
-The modules above are implemented unless explicitly identified as future or
-out-of-scope functionality. Payment infrastructure remains a future module.
+Real-money payment collection and payouts remain disabled until an approved
+provider and applicable legal requirements have been reviewed.

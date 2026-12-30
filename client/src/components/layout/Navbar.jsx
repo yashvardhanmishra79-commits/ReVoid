@@ -16,6 +16,7 @@ export function Navbar() {
   const navigate = useNavigate()
   const { user, loading, logout } = useAuth()
   const [logoutError, setLogoutError] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
 
   useEffect(() => {
     if (!isOpen) {
@@ -43,14 +44,18 @@ export function Navbar() {
   }
 
   async function handleLogout() {
-    closeMenu()
+    if (loggingOut) return
     setLogoutError('')
+    setLoggingOut(true)
 
     try {
       await logout()
+      closeMenu()
       navigate('/', { replace: true })
     } catch (error) {
       setLogoutError(getApiErrorMessage(error, 'Unable to logout'))
+    } finally {
+      setLoggingOut(false)
     }
   }
 
@@ -59,7 +64,7 @@ export function Navbar() {
       <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
         <Logo />
 
-        <div className="hidden items-center gap-8 md:flex">
+        <div className="hidden items-center gap-6 xl:flex">
           {links.map((link) => (
             <NavLink
               key={link.to}
@@ -108,9 +113,10 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={handleLogout}
+                disabled={loggingOut}
                 className="rounded-lg border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#F5F3FF] hover:bg-[#8B5CF6]/10"
               >
-                Logout
+                {loggingOut ? 'Logging out…' : 'Logout'}
               </button>
             </>
           ) : (
@@ -131,7 +137,7 @@ export function Navbar() {
         <button
           ref={menuButtonRef}
           type="button"
-          className="rounded-lg border border-[#272733] p-2 text-[#F5F3FF] md:hidden"
+          className="min-h-11 min-w-11 rounded-lg border border-[#272733] p-2 text-[#F5F3FF] xl:hidden"
           onClick={() => setIsOpen((open) => !open)}
           aria-label={isOpen ? 'Close navigation' : 'Open navigation'}
           aria-expanded={isOpen}
@@ -144,7 +150,7 @@ export function Navbar() {
       {isOpen ? (
         <div
           id="mobile-navigation"
-          className="border-t border-[#272733] bg-[#09090D] px-5 py-5 md:hidden"
+          className="border-t border-[#272733] bg-[#09090D] px-5 py-5 xl:hidden"
         >
           <div className="mx-auto flex max-w-7xl flex-col gap-4">
             {links.map((link) => (
@@ -196,9 +202,10 @@ export function Navbar() {
                 <button
                   type="button"
                   onClick={handleLogout}
+                  disabled={loggingOut}
                   className="min-h-11 py-3 text-left text-sm font-medium text-[#C4B5FD]"
                 >
-                  Logout
+                  {loggingOut ? 'Logging out…' : 'Logout'}
                 </button>
               </>
             ) : (

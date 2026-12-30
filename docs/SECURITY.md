@@ -95,7 +95,11 @@ rate limiting. JSON and URL-encoded bodies are limited to 10 KB.
 
 ## Unified player profile
 
-Profile picture/banner uploads use short-lived, user-bound Cloudinary signatures. The API secret is never sent to the browser. Image URLs require HTTPS and profile themes are allow-listed.
+Profile picture/banner uploads use short-lived, user-bound Cloudinary signatures. The API secret is never sent to the browser. Persisted media URLs must use HTTPS, the exact configured `res.cloudinary.com` cloud, the image delivery path, and the current user's `players/{userId}/{avatar|banner}` public-ID suffix. Lookalike hosts, other users' asset paths, unsafe protocols and malformed URLs are rejected server-side. Profile themes are allow-listed.
+
+Tournament registration claims each captain and teammate atomically on the
+tournament record. Transaction-capable MongoDB is required in production; the
+server refuses to start against a standalone production deployment.
 
 Every account has one unified player profile. FFI and FFM compatibility is a
 tournament configuration concern and must never create separate profiles or

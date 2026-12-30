@@ -15,8 +15,8 @@ process.env.AUTH_COOKIE_SAME_SITE = 'lax'
 process.env.CSRF_COOKIE_SAME_SITE = 'lax'
 process.env.REQUIRE_EMAIL_VERIFICATION = 'true'
 process.env.CLOUDINARY_CLOUD_NAME = 'revoidtest'
-process.env.CLOUDINARY_API_KEY = '123456789'
-process.env.CLOUDINARY_API_SECRET = 'cloudinary-test-secret'
+process.env.CLOUDINARY_API_KEY = 'test-cloudinary-key'
+process.env.CLOUDINARY_API_SECRET = 'test-cloudinary-secret'
 process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET = 'avatar_signed'
 process.env.CLOUDINARY_BANNER_UPLOAD_PRESET = 'banner_signed'
 
@@ -421,12 +421,19 @@ test('profile update validates UID and prevents protected field changes', async 
       displayName: 'Updated Player',
       ign: 'UpdatedIGN',
       freeFireUid: '123456789012',
-      avatar: 'https://res.cloudinary.com/revoidtest/image/upload/avatar.webp',
+      avatar: `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME || 'revoidtest'}/image/upload/v123/players/${(await User.findOne({ username: 'login_player' }))._id}/avatar.png`,
       bio: 'Competitive player',
     },
     csrfToken,
   })
   assert.equal(updateResponse.status, 200)
+
+  const untrustedMediaResponse = await request(jar, '/api/v1/users/me', {
+    method: 'PATCH',
+    body: { avatar: 'https://attacker.example/avatar.png' },
+    csrfToken,
+  })
+  assert.equal(untrustedMediaResponse.status, 400)
 
   const invalidUidResponse = await request(jar, '/api/v1/users/me', {
     method: 'PATCH',

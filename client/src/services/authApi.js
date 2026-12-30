@@ -50,9 +50,11 @@ export async function uploadProfileImage(file, kind) {
   const limits = { avatar: 3 * 1024 * 1024, banner: 5 * 1024 * 1024 }
   const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
   if (!limits[kind] || !allowedTypes.includes(file.type) || file.size > limits[kind]) {
-    throw new Error(kind === 'avatar'
-      ? 'Choose a JPG, PNG or WebP avatar smaller than 3 MB.'
-      : 'Choose a JPG, PNG or WebP banner smaller than 5 MB.')
+    throw new Error(
+      kind === 'avatar'
+        ? 'Choose a JPG, PNG or WebP avatar smaller than 3 MB.'
+        : 'Choose a JPG, PNG or WebP banner smaller than 5 MB.',
+    )
   }
 
   const signatureResponse = await api.post('/users/me/media-signature', { kind })

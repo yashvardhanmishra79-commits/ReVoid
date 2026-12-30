@@ -27,6 +27,12 @@ const tournamentSchema = new Schema(
     registrationEndsAt: { type: Date, required: true },
     maxParticipants: { type: Number, required: true, min: 1, max: 10000 },
     registeredCount: { type: Number, default: 0, min: 0 },
+    participantIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+      default: [],
+      select: false,
+    },
+    activeRegistrationIds: { type: [{ type: Schema.Types.ObjectId }], default: [], select: false },
     entryFee: { type: Number, default: 0, min: 0 },
     prizePool: { type: String, trim: true, maxlength: 100 },
     rules: { type: String, trim: true, maxlength: 8000 },
