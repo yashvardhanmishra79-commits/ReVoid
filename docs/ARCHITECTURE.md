@@ -1,9 +1,10 @@
 # ReVoid Architecture
 
-## Current milestone
+## Current implementation
 
-Milestone 2 adds authentication and unified user accounts. Tournament
-registration, payment processing and match management remain out of scope.
+ReVoid includes authentication, customizable player profiles, tournament
+registration, match operations, results, leaderboards and Super Admin workflows.
+Real-money payment collection and payouts remain out of scope.
 
 ## Client architecture
 
@@ -35,9 +36,9 @@ and utilities:
 The HTTP server is created only after MongoDB connects. The server registers
 explicit HTTP listen-error handling and performs bounded graceful shutdown.
 
-Future domain modules should place business logic in services and keep controllers
-thin. Models, validators, jobs, sockets, and tests will be added as their
-corresponding milestones require them.
+Domain behavior is implemented in services; controllers translate validated
+requests into consistent HTTP responses. Models, validators and integration
+tests cover the current authentication, tournament and administration modules.
 
 Authentication services contain account, password, reset and verification logic.
 Controllers remain thin and only handle HTTP concerns.
@@ -88,15 +89,20 @@ accessible.
 - Password reset token consumption is atomic.
 - Email verification policy is enforced in authenticate.
 - CSRF tokens are expiring and session-version bound for authenticated routes.
+- Tournament domain uses Tournament, TournamentRegistration, Match,
+  MatchResult and AuditLog models.
+- Public tournament routes use real database data.
+- Super Admin tournament routes require database-backed role authorization.
+- Tournament registration supports SOLO, DUO, SQUAD and CLASH_SQUAD.
+- FFI/FFM compatibility is stored per tournament as FFI, FFM or BOTH.
+- Dashboard is authenticated-only.
+- Admin is SUPER_ADMIN-only in frontend routing and backend role middleware.
+- `/api/v1/admin/me` is a real role-authorized backend endpoint.
+- Unified player profile reads come from `/auth/me`; updates use `/users/me`.
+- Profile media uses short-lived Cloudinary signed-upload signatures; only HTTPS image URLs are persisted.
+- Player appearance includes avatar, banner, bio and an allow-listed accent theme.
 
-## Planned modules
+## Out-of-scope functionality
 
-- Authentication and authorization
-- Player profiles
-- Tournament configuration and registration
-- Match management and results
-- Leaderboards
-- Administrative controls
-- Approved payment infrastructure
-
-These modules are architectural targets, not implemented functionality.
+Real-money payment collection and payouts remain disabled until an approved
+provider and applicable legal requirements have been reviewed.

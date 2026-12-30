@@ -47,6 +47,16 @@ export function AuthProvider({ children }) {
     }
   }, [restoreSession])
 
+  useEffect(() => {
+    function handleSessionExpired() {
+      setUser(null)
+      setError('Your session expired. Sign in again to continue.')
+    }
+
+    window.addEventListener('revoid:session-expired', handleSessionExpired)
+    return () => window.removeEventListener('revoid:session-expired', handleSessionExpired)
+  }, [])
+
   const login = useCallback(async (input) => {
     setError(null)
     const data = await authApi.login(input)
@@ -57,7 +67,7 @@ export function AuthProvider({ children }) {
   const register = useCallback(async (input) => {
     setError(null)
     const data = await authApi.register(input)
-    setUser(data.user ?? null)
+    setUser(null)
     return data
   }, [])
 
@@ -71,6 +81,13 @@ export function AuthProvider({ children }) {
   const updateProfile = useCallback(async (input) => {
     setError(null)
     const updatedUser = await authApi.updateProfile(input)
+    setUser(updatedUser)
+    return updatedUser
+  }, [])
+
+  const uploadProfileImage = useCallback(async (file, kind) => {
+    setError(null)
+    const updatedUser = await authApi.uploadProfileImage(file, kind)
     setUser(updatedUser)
     return updatedUser
   }, [])
@@ -112,6 +129,7 @@ export function AuthProvider({ children }) {
       register,
       logout,
       updateProfile,
+      uploadProfileImage,
       changePassword,
       forgotPassword,
       resetPassword,
@@ -127,6 +145,7 @@ export function AuthProvider({ children }) {
       register,
       logout,
       updateProfile,
+      uploadProfileImage,
       changePassword,
       forgotPassword,
       resetPassword,

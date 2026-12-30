@@ -14,14 +14,16 @@ import {
   setAuthCookie,
   setCsrfCookie,
 } from '../services/cookieService.js'
-import { createCsrfToken } from '../services/csrfService.js'
+import { env } from '../config/env.js'
+import { createCsrfToken, getCsrfTokenExpiresAt, verifyCsrfToken } from '../services/csrfService.js'
 import { issueAuthToken } from '../services/tokenService.js'
 import { serializeUser } from '../utils/userSerializer.js'
 
 function rotateCsrfToken(response, sessionVersion = null) {
-  const token = createCsrfToken(sessionVersion)
+  const issuedAt = Date.now()
+  const token = createCsrfToken(sessionVersion, issuedAt)
   setCsrfCookie(response, token)
-  return token
+  return { token, expiresAt: getCsrfTokenExpiresAt(token) }
 }
 
 function setAuthenticationCookie(response, user) {
@@ -29,41 +31,32 @@ function setAuthenticationCookie(response, user) {
 }
 
 export async function register(req, res) {
-  const { user, duplicate, emailVerificationSent } = await registerUser(req.body)
-
-  if (duplicate) {
-    res.status(201).json({
-      success: true,
-      message: 'If account was created, sign in with your credentials',
-      accountCreated: false,
-      user: null,
-    })
-    return
-  }
-
-  setAuthenticationCookie(res, user)
-  const csrfToken = rotateCsrfToken(res, user.authSessionVersion)
+  await registerUser(req.body)
+  clearAuthCookie(res)
+  const { token: csrfToken, expiresAt: csrfTokenExpiresAt } = rotateCsrfToken(res)
 
   res.status(201).json({
     success: true,
-    message: 'Account created successfully',
-    accountCreated: true,
-    user: serializeUser(user),
-    emailVerificationSent,
+    message: 'If an account was created, sign in with your credentials',
     csrfToken,
+    csrfTokenExpiresAt,
   })
 }
 
 export async function login(req, res) {
   const user = await loginUser(req.body)
   setAuthenticationCookie(res, user)
-  const csrfToken = rotateCsrfToken(res, user.authSessionVersion)
+  const { token: csrfToken, expiresAt: csrfTokenExpiresAt } = rotateCsrfToken(
+    res,
+    user.authSessionVersion,
+  )
 
   res.status(200).json({
     success: true,
     message: 'Login successful',
     user: serializeUser(user),
     csrfToken,
+    csrfTokenExpiresAt,
   })
 }
 
@@ -88,13 +81,17 @@ export function getCurrentUser(req, res) {
 export async function changePassword(req, res) {
   const user = await changeUserPassword(req.user._id.toString(), req.body)
   setAuthenticationCookie(res, user)
-  const csrfToken = rotateCsrfToken(res, user.authSessionVersion)
+  const { token: csrfToken, expiresAt: csrfTokenExpiresAt } = rotateCsrfToken(
+    res,
+    user.authSessionVersion,
+  )
 
   res.status(200).json({
     success: true,
     message: 'Password changed successfully',
     user: serializeUser(user),
     csrfToken,
+    csrfTokenExpiresAt,
   })
 }
 
@@ -110,12 +107,13 @@ export async function forgotPassword(req, res) {
 export async function resetPassword(req, res) {
   await resetUserPassword(req.body)
   clearAuthCookie(res)
-  const csrfToken = rotateCsrfToken(res)
+  const { token: csrfToken, expiresAt: csrfTokenExpiresAt } = rotateCsrfToken(res)
 
   res.status(200).json({
     success: true,
     message: 'Password reset successfully',
     csrfToken,
+    csrfTokenExpiresAt,
   })
 }
 
@@ -137,11 +135,29 @@ export async function verifyEmail(req, res) {
   })
 }
 
-export function getCsrfToken(_req, res) {
-  const csrfToken = rotateCsrfToken(res)
+export function getCsrfToken(req, res) {
+  const sessionVersion = req.user?.authSessionVersion ?? null
+  const existingToken = req.cookies[env.CSRF_COOKIE_NAME]
+  const existingTokenExpiresAt = getCsrfTokenExpiresAt(existingToken)
+
+  if (
+    existingTokenExpiresAt &&
+    Date.now() + 30_000 < existingTokenExpiresAt &&
+    verifyCsrfToken(existingToken, { sessionVersion })
+  ) {
+    res.status(200).json({
+      success: true,
+      csrfToken: existingToken,
+      csrfTokenExpiresAt: existingTokenExpiresAt,
+    })
+    return
+  }
+
+  const { token: csrfToken, expiresAt: csrfTokenExpiresAt } = rotateCsrfToken(res, sessionVersion)
 
   res.status(200).json({
     success: true,
     csrfToken,
+    csrfTokenExpiresAt,
   })
 }

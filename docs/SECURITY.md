@@ -69,6 +69,11 @@ rate limiting. JSON and URL-encoded bodies are limited to 10 KB.
 - Public registration always creates USER role.
 - Super Admin provisioning is CLI-only and refuses existing accounts.
 - Email provider is disabled by default.
+- Resend HTTP delivery is supported through `EMAIL_PROVIDER=resend`.
+- Email delivery failures are logged without tokens or personal data.
+- Resend requests use an idempotency key to reduce duplicate delivery on retry.
+- Registration and forgot-password paths use dummy Argon2/database work and
+  fixed minimum elapsed-time work. Perfect constant-time behavior is not claimed.
 - Logout increments the per-user authentication session version, invalidating all
   JWT sessions for that user.
 - Password change and password reset also increment the session version.
@@ -80,12 +85,28 @@ rate limiting. JSON and URL-encoded bodies are limited to 10 KB.
 - Registration duplicate responses use a generic 201 response to avoid a direct
   status-based existence oracle. The trade-off is that duplicate UX feedback is
   intentionally generic.
+- Password reset known/unknown paths perform dummy Argon2/database work.
+  Database and email-provider timing can still differ; perfect constant-time
+  behavior is not claimed.
+- Logout increments authSessionVersion and invalidates all sessions for the user.
+- Password reset token consumption is atomic.
+- Email verification policy is enforced in authentication middleware.
+- Admin endpoints require database-backed SUPER_ADMIN role.
 
 ## Unified player profile
+
+Profile picture/banner uploads use short-lived, user-bound Cloudinary signatures. The API secret is never sent to the browser. Persisted media URLs must use HTTPS, the exact configured `res.cloudinary.com` cloud, the image delivery path, and the current user's `players/{userId}/{avatar|banner}` public-ID suffix. Lookalike hosts, other users' asset paths, unsafe protocols and malformed URLs are rejected server-side. Profile themes are allow-listed.
+
+Tournament registration claims each captain and teammate atomically on the
+tournament record. Transaction-capable MongoDB is required in production; the
+server refuses to start against a standalone production deployment.
 
 Every account has one unified player profile. FFI and FFM compatibility is a
 tournament configuration concern and must never create separate profiles or
 authentication accounts.
+
+Profile serialization is explicit and excludes passwordHash,
+authSessionVersion, reset tokens, verification tokens and other security fields.
 
 ## Cookie and proxy deployment
 
@@ -99,6 +120,13 @@ configuration. Do not guess Render's proxy hop count.
 
 Rate limiting is in-memory and per-process. IP-only limits can be bypassed by
 distributed IPs. Login keying also uses the normalized identifier when available.
+
+## Email delivery limitations
+
+`EMAIL_PROVIDER=disabled` performs no delivery. `EMAIL_PROVIDER=resend` requires
+`EMAIL_API_KEY` and a verified `EMAIL_FROM`. Delivery failures are safe and
+generic to authentication flows. A real provider account and sender verification
+are required for external delivery verification.
 
 ## Production readiness
 

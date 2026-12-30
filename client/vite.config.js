@@ -2,15 +2,15 @@ import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
+import { validateProductionApiUrl } from './src/utils/productionApiUrl.js'
 
 const clientRoot = fileURLToPath(new URL('.', import.meta.url))
 
 export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, clientRoot, '')
-  const apiUrl = environment.VITE_API_URL?.trim()
 
-  if (mode === 'production' && !apiUrl) {
-    throw new Error('VITE_API_URL is required for production builds. Configure it in client/.env.')
+  if (mode === 'production') {
+    validateProductionApiUrl(environment)
   }
 
   return {

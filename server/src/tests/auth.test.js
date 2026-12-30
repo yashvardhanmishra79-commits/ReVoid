@@ -14,17 +14,24 @@ process.env.CSRF_COOKIE_SECURE = 'false'
 process.env.AUTH_COOKIE_SAME_SITE = 'lax'
 process.env.CSRF_COOKIE_SAME_SITE = 'lax'
 process.env.REQUIRE_EMAIL_VERIFICATION = 'true'
+process.env.CLOUDINARY_CLOUD_NAME = 'revoidtest'
+process.env.CLOUDINARY_API_KEY = 'test-cloudinary-key'
+process.env.CLOUDINARY_API_SECRET = 'test-cloudinary-secret'
+process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET = 'avatar_signed'
+process.env.CLOUDINARY_BANNER_UPLOAD_PRESET = 'banner_signed'
 
 const { default: app } = await import('../app.js')
 const { default: User } = await import('../models/User.js')
 const { connectDatabase, disconnectDatabase } = await import('../config/database.js')
 const { env } = await import('../config/env.js')
 const { hashPassword } = await import('../services/passwordService.js')
+const { verifyPassword } = await import('../services/passwordService.js')
 const { issueAuthToken } = await import('../services/tokenService.js')
 const { verifyAuthToken } = await import('../services/tokenService.js')
 const { requireRole } = await import('../middleware/requireRole.js')
 const { hashToken } = await import('../utils/token.js')
 const { createCsrfToken } = await import('../services/csrfService.js')
+const { verifyCsrfToken } = await import('../services/csrfService.js')
 
 let server
 let baseUrl
@@ -84,18 +91,10 @@ async function request(jar, path, { method = 'GET', body, csrfToken } = {}) {
 }
 
 async function getCsrfToken(jar) {
-  const authCookie = jar.get(env.AUTH_COOKIE_NAME)
-
-  if (authCookie) {
-    const payload = verifyAuthToken(authCookie)
-    const token = createCsrfToken(payload.tokenVersion)
-    jar.set(env.CSRF_COOKIE_NAME, token)
-    return token
-  }
-
   const response = await request(jar, '/api/v1/auth/csrf')
   const body = await response.json()
   assert.equal(response.status, 200)
+  assert.equal(Number.isFinite(body.csrfTokenExpiresAt), true)
   return body.csrfToken
 }
 
@@ -153,13 +152,14 @@ test('registration succeeds and prevents public role escalation', async () => {
     password: 'StrongPassword123!',
     confirmPassword: 'StrongPassword123!',
   })
+
   const body = await response.json()
 
   assert.equal(response.status, 201)
-  assert.equal(body.user.username, 'new_player')
-  assert.equal(body.user.role, 'USER')
-  assert.equal(body.user.passwordHash, undefined)
-  assert.ok(jar.has(env.AUTH_COOKIE_NAME))
+  assert.equal(body.user, undefined)
+  assert.equal(body.accountCreated, undefined)
+  assert.equal(body.csrfToken !== undefined, true)
+  assert.equal(jar.has(env.AUTH_COOKIE_NAME), false)
 
   const escalationJar = new Map()
   const escalationToken = await getCsrfToken(escalationJar)
@@ -178,6 +178,35 @@ test('registration succeeds and prevents public role escalation', async () => {
   assert.equal(escalationResponse.status, 400)
 })
 
+test('authentication errors clear existing auth cookie', async () => {
+  const jar = new Map()
+  const csrfToken = await getCsrfToken(jar)
+  jar.set(env.AUTH_COOKIE_NAME, 'existing-invalid-token')
+  const loginResponse = await request(jar, '/api/v1/auth/login', {
+    method: 'POST',
+    body: { identifier: 'unknown_player', password: 'WrongPassword123!' },
+    csrfToken,
+  })
+  assert.equal(loginResponse.status, 401)
+  assert.equal(jar.has(env.AUTH_COOKIE_NAME), false)
+
+  const registerJar = new Map()
+  const registerCsrf = await getCsrfToken(registerJar)
+  registerJar.set(env.AUTH_COOKIE_NAME, 'existing-invalid-token')
+  const registerResponse = await request(registerJar, '/api/v1/auth/register', {
+    method: 'POST',
+    body: {
+      username: 'invalid',
+      email: 'not-an-email',
+      password: 'weak',
+      confirmPassword: 'weak',
+    },
+    csrfToken: registerCsrf,
+  })
+  assert.equal(registerResponse.status, 400)
+  assert.equal(registerJar.has(env.AUTH_COOKIE_NAME), false)
+})
+
 test('registration rejects duplicates, invalid input and password mismatch', async () => {
   const duplicateEmailJar = new Map()
   const duplicateEmailToken = await getCsrfToken(duplicateEmailJar)
@@ -193,7 +222,17 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   })
   assert.equal(duplicateEmailResponse.status, 201)
   const duplicateEmailBody = await duplicateEmailResponse.json()
-  assert.equal(duplicateEmailBody.accountCreated, false)
+  assert.deepEqual(Object.keys(duplicateEmailBody).sort(), [
+    'csrfToken',
+    'csrfTokenExpiresAt',
+    'message',
+    'success',
+  ])
+  assert.equal(
+    duplicateEmailBody.message,
+    'If an account was created, sign in with your credentials',
+  )
+  assert.equal(duplicateEmailJar.has(env.AUTH_COOKIE_NAME), false)
 
   const duplicateUsernameJar = new Map()
   const duplicateUsernameToken = await getCsrfToken(duplicateUsernameJar)
@@ -209,7 +248,17 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   })
   assert.equal(duplicateUsernameResponse.status, 201)
   const duplicateUsernameBody = await duplicateUsernameResponse.json()
-  assert.equal(duplicateUsernameBody.accountCreated, false)
+  assert.deepEqual(Object.keys(duplicateUsernameBody).sort(), [
+    'csrfToken',
+    'csrfTokenExpiresAt',
+    'message',
+    'success',
+  ])
+  assert.equal(
+    duplicateUsernameBody.message,
+    'If an account was created, sign in with your credentials',
+  )
+  assert.equal(duplicateUsernameJar.has(env.AUTH_COOKIE_NAME), false)
 
   const invalidEmailJar = new Map()
   const invalidEmailToken = await getCsrfToken(invalidEmailJar)
@@ -302,6 +351,11 @@ test('auth me handles valid, missing, invalid, expired and inactive sessions', a
   validJar.set(env.AUTH_COOKIE_NAME, issueAuthToken(user))
   const validResponse = await request(validJar, '/api/v1/auth/me')
   assert.equal(validResponse.status, 200)
+  const validBody = await validResponse.json()
+  assert.equal(validBody.user.passwordHash, undefined)
+  assert.equal(validBody.user.authSessionVersion, undefined)
+  assert.equal(validBody.user.emailVerificationTokenHash, undefined)
+  assert.equal(validBody.user.passwordResetTokenHash, undefined)
 
   const missingResponse = await request(new Map(), '/api/v1/auth/me')
   assert.equal(missingResponse.status, 401)
@@ -370,12 +424,19 @@ test('profile update validates UID and prevents protected field changes', async 
       displayName: 'Updated Player',
       ign: 'UpdatedIGN',
       freeFireUid: '123456789012',
-      avatar: 'https://example.com/avatar.png',
+      avatar: `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME || 'revoidtest'}/image/upload/v123/players/${(await User.findOne({ username: 'login_player' }))._id}/avatar.png`,
       bio: 'Competitive player',
     },
     csrfToken,
   })
   assert.equal(updateResponse.status, 200)
+
+  const untrustedMediaResponse = await request(jar, '/api/v1/users/me', {
+    method: 'PATCH',
+    body: { avatar: 'https://attacker.example/avatar.png' },
+    csrfToken,
+  })
+  assert.equal(untrustedMediaResponse.status, 400)
 
   const invalidUidResponse = await request(jar, '/api/v1/users/me', {
     method: 'PATCH',
@@ -418,14 +479,15 @@ test('profile update validates UID and prevents protected field changes', async 
 })
 
 test('email verification policy blocks unverified existing JWTs', async () => {
-  const registrationJar = new Map()
-  const registrationResponse = await registerUser(registrationJar, {
+  const passwordHash = await hashPassword('StrongPassword123!')
+  const unverifiedUser = await User.create({
     username: 'unverified_player',
     email: 'unverified.player@example.com',
-    password: 'StrongPassword123!',
-    confirmPassword: 'StrongPassword123!',
+    passwordHash,
+    displayName: 'Unverified Player',
+    isEmailVerified: false,
   })
-  assert.equal(registrationResponse.status, 201)
+  const registrationJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(unverifiedUser)]])
 
   const meResponse = await request(registrationJar, '/api/v1/auth/me')
   assert.equal(meResponse.status, 200)
@@ -663,7 +725,70 @@ test('CSRF rejects missing, incorrect and expired tokens', async () => {
   })
   assert.equal(expiredResponse.status, 403)
 
+  const refreshedResponse = await request(expiredJar, '/api/v1/auth/csrf')
+  const refreshedBody = await refreshedResponse.json()
+  assert.equal(refreshedResponse.status, 200)
+  assert.notEqual(refreshedBody.csrfToken, expiredToken)
+  assert.equal(refreshedBody.csrfToken, expiredJar.get(env.CSRF_COOKIE_NAME))
+  assert.equal(verifyCsrfToken(refreshedBody.csrfToken), true)
+  assert.ok(refreshedBody.csrfTokenExpiresAt > Date.now())
+
   assert.ok(validToken)
+})
+
+test('CSRF token endpoint returns session-bound tokens after authentication', async () => {
+  const user = await User.create({
+    username: 'csrf_session_player',
+    email: 'csrf.session.player@example.com',
+    passwordHash: await hashPassword('StrongPassword123!'),
+    displayName: 'CSRF Session Player',
+    isEmailVerified: true,
+  })
+  const jar = new Map()
+  const loginResponse = await loginUser(jar, user.email, 'StrongPassword123!')
+  assert.equal(loginResponse.status, 200)
+
+  const csrfResponse = await request(jar, '/api/v1/auth/csrf')
+  const csrfBody = await csrfResponse.json()
+  assert.equal(csrfResponse.status, 200)
+  assert.equal(csrfBody.csrfToken, jar.get(env.CSRF_COOKIE_NAME))
+  assert.equal(
+    verifyCsrfToken(csrfBody.csrfToken, { sessionVersion: user.authSessionVersion }),
+    true,
+  )
+  assert.ok(csrfBody.csrfTokenExpiresAt > Date.now())
+
+  const profileResponse = await request(jar, '/api/v1/users/me', {
+    method: 'PATCH',
+    body: { displayName: 'CSRF Session Player Updated' },
+    csrfToken: csrfBody.csrfToken,
+  })
+  assert.equal(profileResponse.status, 200)
+})
+
+test('repeated login and logout cycles each receive a matching CSRF token', async () => {
+  const passwordHash = await hashPassword('StrongPassword123!')
+  const user = await User.create({
+    username: 'csrf_cycle_player',
+    email: 'csrf.cycle.player@example.com',
+    passwordHash,
+    displayName: 'CSRF Cycle Player',
+    isEmailVerified: true,
+  })
+  const jar = new Map()
+
+  for (let cycle = 0; cycle < 2; cycle += 1) {
+    const loginResponse = await loginUser(jar, user.email, 'StrongPassword123!')
+    assert.equal(loginResponse.status, 200)
+    const csrfToken = await getCsrfToken(jar)
+    const logoutResponse = await request(jar, '/api/v1/auth/logout', {
+      method: 'POST',
+      csrfToken,
+    })
+    assert.equal(logoutResponse.status, 200)
+    assert.equal(jar.has(env.AUTH_COOKIE_NAME), false)
+    assert.equal(jar.has(env.CSRF_COOKIE_NAME), false)
+  }
 })
 
 test('email verification rejects invalid, expired and reused tokens', async () => {
@@ -736,6 +861,7 @@ test('role middleware prevents USER access and allows SUPER_ADMIN', () => {
     error = result
     nextCalled = true
   })
+
   assert.equal(error.statusCode, 403)
   assert.equal(nextCalled, true)
 
@@ -749,7 +875,65 @@ test('role middleware prevents USER access and allows SUPER_ADMIN', () => {
   assert.equal(nextCalled, true)
 })
 
+test('admin endpoint requires database SUPER_ADMIN role', async () => {
+  const passwordHash = await hashPassword('StrongPassword123!')
+  await User.create({
+    username: 'super_admin_test',
+    email: 'super.admin.test@example.com',
+    passwordHash,
+    displayName: 'Super Admin Test',
+    role: 'SUPER_ADMIN',
+    isEmailVerified: true,
+  })
+  const createdAdmin = await User.findOne({ username: 'super_admin_test' }).select('+passwordHash')
+  assert.ok(createdAdmin)
+  assert.equal(createdAdmin.isEmailVerified, true)
+  assert.equal(createdAdmin.isActive, true)
+  assert.equal(createdAdmin.role, 'SUPER_ADMIN')
+  assert.equal(await verifyPassword(createdAdmin.passwordHash, 'StrongPassword123!'), true)
+  await User.create({
+    username: 'ordinary_admin_test',
+    email: 'ordinary.admin.test@example.com',
+    passwordHash,
+    displayName: 'Ordinary Admin Test',
+    role: 'USER',
+    isEmailVerified: true,
+  })
+
+  const userJar = new Map()
+  const userLogin = await loginUser(userJar, 'ordinary_admin_test', 'StrongPassword123!')
+  assert.equal(userLogin.status, 200)
+  const userResponse = await request(userJar, '/api/v1/admin/me')
+  assert.equal(userResponse.status, 403)
+
+  const adminJar = new Map()
+  const adminLogin = await loginUser(adminJar, 'super_admin_test', 'StrongPassword123!')
+  const adminLoginBody = await adminLogin.json()
+  assert.equal(adminLogin.status, 200, JSON.stringify(adminLoginBody))
+  assert.equal(adminJar.has(env.AUTH_COOKIE_NAME), true)
+  const adminUser = await User.findOne({ username: 'super_admin_test' }).select(
+    '+authSessionVersion',
+  )
+  const adminPayload = verifyAuthToken(adminJar.get(env.AUTH_COOKIE_NAME))
+  assert.equal(adminPayload.tokenVersion, adminUser.authSessionVersion)
+  assert.equal(adminPayload.sub, adminUser._id.toString())
+  const meResponse = await request(adminJar, '/api/v1/auth/me')
+  assert.equal(meResponse.status, 200)
+  const adminResponse = await request(adminJar, '/api/v1/admin/me')
+  assert.equal(adminResponse.status, 200)
+  const adminBody = await adminResponse.json()
+  assert.equal(adminBody.user.role, 'SUPER_ADMIN')
+})
+
 test('forgot password and verification requests return generic responses', async () => {
+  const knownPasswordHash = await hashPassword('StrongPassword123!')
+  await User.create({
+    username: 'known_forgot',
+    email: 'known.forgot@example.com',
+    passwordHash: knownPasswordHash,
+    displayName: 'Known Forgot',
+  })
+
   const forgotJar = new Map()
   const forgotCsrf = await getCsrfToken(forgotJar)
   const forgotResponse = await request(forgotJar, '/api/v1/auth/forgot-password', {
@@ -758,9 +942,30 @@ test('forgot password and verification requests return generic responses', async
     csrfToken: forgotCsrf,
   })
   assert.equal(forgotResponse.status, 200)
+  const forgotBody = await forgotResponse.json()
 
+  const knownForgotJar = new Map()
+  const knownForgotCsrf = await getCsrfToken(knownForgotJar)
+  const knownForgotResponse = await request(knownForgotJar, '/api/v1/auth/forgot-password', {
+    method: 'POST',
+    body: { email: 'known.forgot@example.com' },
+    csrfToken: knownForgotCsrf,
+  })
+  assert.equal(knownForgotResponse.status, 200)
+  const knownForgotBody = await knownForgotResponse.json()
+  assert.deepEqual(Object.keys(knownForgotBody).sort(), Object.keys(forgotBody).sort())
+  assert.equal(knownForgotBody.message, forgotBody.message)
+
+  const verificationPasswordHash = await hashPassword('StrongPassword123!')
+  await User.create({
+    username: 'verification_login',
+    email: 'verification.login@example.com',
+    passwordHash: verificationPasswordHash,
+    displayName: 'Verification Login',
+    isEmailVerified: true,
+  })
   const loginJar = new Map()
-  const loginResponse = await loginUser(loginJar, 'login_player', 'NewStrongPassword123!')
+  const loginResponse = await loginUser(loginJar, 'verification_login', 'StrongPassword123!')
   assert.equal(loginResponse.status, 200)
   const verificationCsrf = await getCsrfToken(loginJar)
   const verificationResponse = await request(loginJar, '/api/v1/auth/email-verification/request', {

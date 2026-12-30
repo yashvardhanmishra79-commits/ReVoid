@@ -12,6 +12,19 @@ export function createCsrfToken(sessionVersion = null, issuedAt = Date.now()) {
   return `${payload}.${sign(payload)}`
 }
 
+export function getCsrfTokenExpiresAt(token) {
+  if (typeof token !== 'string') {
+    return null
+  }
+
+  const issuedAt = Number(token.split('.')[1])
+  if (!Number.isFinite(issuedAt) || issuedAt <= 0) {
+    return null
+  }
+
+  return issuedAt + Math.min(env.CSRF_TOKEN_TTL_MS, env.CSRF_COOKIE_MAX_AGE_MS)
+}
+
 export function verifyCsrfToken(
   token,
   { sessionVersion = null, maxAgeMs = env.CSRF_TOKEN_TTL_MS, now = Date.now() } = {},

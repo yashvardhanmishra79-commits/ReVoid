@@ -74,12 +74,6 @@ Malformed JSON receives a `400` response. Unknown routes receive a `404` respons
 Internal errors are logged without exposing sensitive details to clients.
 Oversized request bodies receive a `413` response.
 
-## Planned endpoints
-
-Future milestones will add versioned endpoints for tournaments, registrations,
-matches, results, leaderboards and administration. Endpoint contracts will be
-documented before those features are implemented.
-
 ## Authentication endpoints
 
 ### Registration and login
@@ -98,6 +92,36 @@ Duplicate registration attempts return a generic HTTP 201 response without
 creating an auth session. This intentionally avoids a direct status-based
 existence oracle, but duplicate UX feedback is generic.
 
+## Tournament endpoints
+
+- `GET /api/v1/tournaments`
+- `GET /api/v1/tournaments/admin` (Super Admin; includes every lifecycle status)
+- `GET /api/v1/tournaments/:slug`
+- `GET /api/v1/tournaments/:id/registrations`
+- `GET /api/v1/tournaments/:id/matches`
+- `GET /api/v1/tournaments/:id/leaderboard`
+- `POST /api/v1/tournaments/:id/register`
+- `DELETE /api/v1/tournaments/:id/register`
+- `GET /api/v1/tournaments/my-tournaments`
+- `GET /api/v1/tournaments/dashboard/me`
+- `GET /api/v1/tournaments/player/:username`
+- `GET /api/v1/leaderboards`
+
+## Super Admin tournament endpoints
+
+- `POST /api/v1/tournaments/admin`
+- `PATCH /api/v1/tournaments/admin/:id`
+- `DELETE /api/v1/tournaments/admin/:id`
+- `POST /api/v1/tournaments/admin/:id/matches`
+- `PATCH /api/v1/tournaments/admin/matches/:id`
+- `POST /api/v1/tournaments/admin/matches/:id/results`
+- `PATCH /api/v1/tournaments/admin/registrations/:id/status`
+- `GET /api/v1/admin/overview`
+- `GET /api/v1/admin/users`
+- `PATCH /api/v1/admin/users/:id/role`
+- `PATCH /api/v1/admin/users/:id/status`
+- `GET /api/v1/admin/audit`
+
 ### Profile and password
 
 - `PATCH /api/v1/users/me`
@@ -105,6 +129,13 @@ existence oracle, but duplicate UX feedback is generic.
 
 Profile updates are strict and allow only displayName, ign, freeFireUid, avatar
 and bio. Role and email changes are rejected.
+
+### Role-authorized admin session
+
+- `GET /api/v1/admin/me`
+
+Requires authentication and the database-backed `SUPER_ADMIN` role. Returns safe
+current-user fields only.
 
 ### Password reset
 
@@ -135,3 +166,8 @@ They expire after `CSRF_TOKEN_TTL_MS` and are bound to the current auth session
 when used by authenticated routes. Login/register/forgot/reset/verify endpoints
 use an unbound pre-authentication token. Authentication state changes rotate
 the token.
+
+Tournament discovery accepts bounded `search`, `status`, `gameCompatibility`,
+`mode`, `page`, and `limit` query values. Super Admin tournament and user lists
+also accept bounded `page` and `limit` values. Invalid enum values, unknown query
+keys, and limits above 100 return HTTP 400.

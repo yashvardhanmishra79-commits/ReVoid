@@ -10,6 +10,8 @@ export function serializeUser(user) {
     ign: user.ign ?? null,
     freeFireUid: user.freeFireUid ?? null,
     avatar: user.avatar ?? null,
+    banner: user.banner ?? null,
+    profileTheme: user.profileTheme ?? 'violet',
     bio: user.bio ?? null,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,

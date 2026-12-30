@@ -1,54 +1,44 @@
 # ReVoid Database Design
 
-## Current database behavior
+## Implemented collections
 
-The backend connects to MongoDB through Mongoose. The health endpoint reports the
-current connection state. No domain collections are created by Milestone 1.
+The application uses Mongoose models for `User`, `Tournament`,
+`TournamentRegistration`, `Match`, `MatchResult`, and `AuditLog`.
 
-## Planned collections
+- Users have unique normalized username and email indexes, plus a sparse unique
+  Free Fire UID index. Password and one-time-token hashes are excluded from
+  normal queries and serialization.
+- Tournaments store lifecycle state, compatibility, format, dates, capacity,
+  counters, and internal registration participant claims.
+- Registrations have a unique `(tournament, user)` index and an index supporting
+  status-based roster queries.
+- Match results have a unique `(match, registration)` index.
+- Audit logs record privileged operations without storing credentials.
 
-Future milestones will introduce collections for:
+## Registration integrity
 
-- Users and authentication credentials
-- Player profiles and game identities
-- Tournament definitions
-- Tournament registrations
-- Matches and match participants
-- Results and leaderboard snapshots
-- Administrative audit events
+Tournament registration writes participant claims and capacity counters with an
+atomic update to the tournament document. This prevents concurrent requests from
+claiming the same captain or teammate and prevents the registered counter from
+exceeding capacity. Registration records, claims, counters and audit events are
+wrapped in a MongoDB transaction when the deployment supports transactions.
+Standalone development MongoDB does not support transactions; registration uses
+the same atomic claim/counter reservation and compensates reservations if the
+subsequent registration write fails.
 
-## Current User collection
+Production startup requires a replica set or `mongos`. MongoDB Atlas provides a
+transaction-capable replica set. No destructive migration is needed: the
+internal claim arrays default to empty, and legacy registrations remain
+protected by a database conflict check until they are next changed. Existing
+data is not deleted or rewritten on startup.
 
-Milestone 2 adds a User collection with:
+`registeredCount` counts registered tournament entries (teams/solo entries), not
+individual players. `participantIds` and `activeRegistrationIds` are internal
+coordination fields and are never returned by API serializers.
 
-- username and normalized email
-- Argon2id passwordHash
-- USER/SUPER_ADMIN role
-- email verification and active status
-- unified displayName, ign, freeFireUid, avatar and bio
-- passwordChangedAt and authSessionVersion
-- hashed email verification and password reset tokens with expirations
+## Validation and compatibility
 
-Username and email have unique indexes. Free Fire UID has a sparse unique index.
-UID validation accepts 8 to 20 digits; this is a conservative format policy and
-must be reviewed against verified provider requirements before future tournament
-logic.
-
-Password hashes and security token hashes are excluded from normal queries and
-API serialization.
-
-## Compatibility rule
-
-FFI and FFM compatibility must be stored as explicit tournament configuration.
-The platform must not infer compatibility or assume cross-version participation.
-
-## Design principles
-
-- Use Mongoose schemas with explicit validation.
-- Store immutable audit-sensitive events when required.
-- Use indexes for frequent query paths.
-- Keep authorization and role checks outside Mongoose schema concerns.
-- Avoid embedding unbounded arrays.
-- Document migrations and backward compatibility before schema changes.
-
-No production database credentials are stored in this repository.
+Schemas use explicit types, enums, limits and indexes. FFI and FFM compatibility
+is an explicit tournament property; a unified User profile is used for both.
+Payment collection and payouts remain disabled. No production database
+credentials are stored in this repository.

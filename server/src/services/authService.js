@@ -3,6 +3,7 @@ import User from '../models/User.js'
 import { HttpError } from '../utils/httpError.js'
 import { createRandomToken, hashToken } from '../utils/token.js'
 import { sendEmailVerificationEmail, sendPasswordResetEmail } from './emailService.js'
+import { isTrustedProfileMediaUrl } from './profileMediaService.js'
 import { hashPassword, verifyPassword } from './passwordService.js'
 
 const dummyPasswordHashPromise = hashPassword('DummyPasswordForTiming!123')
@@ -19,8 +20,33 @@ function tokenExpiresAt(ttlMs) {
   return new Date(Date.now() + ttlMs)
 }
 
+async function waitForMinimumElapsed(startedAt, minimumMs) {
+  const remainingMs = minimumMs - (Date.now() - startedAt)
+
+  if (remainingMs > 0) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, remainingMs)
+    })
+  }
+}
+
 export async function registerUser(input) {
+  const startedAt = Date.now()
   const passwordHash = await hashPassword(input.password)
+  const dummyToken = createRandomToken()
+  const dummyWork = Promise.all([
+    hashPassword('DummyRegistrationPasswordForTiming!123'),
+    User.countDocuments({ email: 'unknown-registration-dummy@example.invalid' }),
+    User.updateOne(
+      { email: 'unknown-registration-dummy@example.invalid' },
+      { $set: { updatedAt: new Date() } },
+    ),
+    sendEmailVerificationEmail({
+      email: 'unknown-registration-dummy@example.invalid',
+      token: dummyToken,
+      send: false,
+    }),
+  ])
 
   try {
     const user = await User.create({
@@ -39,11 +65,14 @@ export async function registerUser(input) {
     const emailVerificationSent = await sendEmailVerificationEmail({
       email: user.email,
       token: verificationToken,
+      send: true,
     })
 
+    await Promise.all([dummyWork, waitForMinimumElapsed(startedAt, 750)])
     return { user, emailVerificationSent }
   } catch (error) {
     if (isDuplicateKeyError(error)) {
+      await Promise.all([dummyWork, waitForMinimumElapsed(startedAt, 750)])
       return {
         user: null,
         duplicate: true,
@@ -90,6 +119,15 @@ export async function updateUserProfile(userId, input) {
 
   if (!user || !user.isActive) {
     throw new HttpError(401, 'Authentication required')
+  }
+
+  for (const field of ['avatar', 'banner']) {
+    if (input[field] && !isTrustedProfileMediaUrl(input[field], userId, field)) {
+      throw new HttpError(
+        400,
+        `${field === 'avatar' ? 'Avatar' : 'Banner'} must be a Cloudinary image uploaded to your profile`,
+      )
+    }
   }
 
   for (const [field, value] of Object.entries(input)) {
@@ -143,7 +181,22 @@ export async function revokeUserSessions(userId) {
 }
 
 export async function requestPasswordReset(email) {
+  const startedAt = Date.now()
   const user = await User.findOne({ email: email.trim().toLowerCase() })
+  const dummyToken = createRandomToken()
+  const dummyWork = Promise.all([
+    User.countDocuments({ email: 'unknown-reset-dummy@example.invalid' }),
+    hashPassword('DummyResetPasswordForTiming!123'),
+    User.updateOne(
+      { email: 'unknown-reset-dummy@example.invalid' },
+      { $set: { updatedAt: new Date() } },
+    ),
+    sendPasswordResetEmail({
+      email: 'unknown-reset-dummy@example.invalid',
+      token: dummyToken,
+      send: false,
+    }),
+  ])
 
   if (user) {
     const token = createRandomToken()
@@ -151,13 +204,10 @@ export async function requestPasswordReset(email) {
     user.passwordResetExpiresAt = tokenExpiresAt(env.PASSWORD_RESET_TOKEN_TTL_MS)
     await user.save()
 
-    await sendPasswordResetEmail({ email: user.email, token })
-  } else {
-    await Promise.all([
-      User.countDocuments({ email: 'unknown-reset-dummy@example.invalid' }),
-      hashPassword('DummyResetPasswordForTiming!123'),
-    ])
+    await sendPasswordResetEmail({ email: user.email, token, send: true })
   }
+
+  await Promise.all([dummyWork, waitForMinimumElapsed(startedAt, 450)])
 
   return { message: 'If an account exists, password reset instructions were sent' }
 }

@@ -81,9 +81,10 @@ export default function VerifyEmail() {
           <button
             type="button"
             onClick={requestVerification}
+            disabled={status === 'loading'}
             className="min-h-11 rounded-xl border border-[#8B5CF6]/50 px-5 py-3 text-sm font-semibold text-[#C4B5FD] hover:bg-[#8B5CF6]/10"
           >
-            Request verification email
+            {status === 'loading' ? 'Sending…' : 'Request verification email'}
           </button>
         ) : null}
         <Link to="/login" className="block text-sm text-[#C4B5FD] hover:text-[#F5F3FF]">

@@ -78,6 +78,10 @@ const optionalUrlSchema = z.preprocess(
   (value) => (value === '' ? undefined : value),
   urlSchema.optional(),
 )
+const optionalTextSchema = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().trim().min(1).optional(),
+)
 
 const namedTrustProxyValues = new Set(['loopback', 'linklocal', 'uniquelocal'])
 
@@ -193,16 +197,43 @@ export const environmentSchema = z
       .regex(/^[A-Za-z0-9-]+$/, 'Header name contains unsupported characters')
       .default('x-csrf-token'),
     REQUIRE_EMAIL_VERIFICATION: booleanSchema.default('false'),
-    EMAIL_PROVIDER: z.literal('disabled').default('disabled'),
+    EMAIL_PROVIDER: z.enum(['disabled', 'resend']).default('disabled'),
     EMAIL_FROM: z.string().trim().email().default('noreply@revoid.local'),
-    EMAIL_API_KEY: z.string().trim().optional(),
+    EMAIL_API_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().trim().optional(),
+    ),
     EMAIL_API_URL: optionalUrlSchema,
     PASSWORD_RESET_URL: urlSchema.default('http://localhost:5173/reset-password'),
     EMAIL_VERIFICATION_URL: urlSchema.default('http://localhost:5173/verify-email'),
+    EMAIL_REPLY_TO: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().trim().email().optional(),
+    ),
     PASSWORD_RESET_TOKEN_TTL_MS: z.coerce.number().int().positive().default(3_600_000),
     EMAIL_VERIFICATION_TOKEN_TTL_MS: z.coerce.number().int().positive().default(86_400_000),
+    CLOUDINARY_CLOUD_NAME: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9-]+$/i)
+        .optional(),
+    ),
+    CLOUDINARY_API_KEY: optionalTextSchema,
+    CLOUDINARY_API_SECRET: optionalTextSchema,
+    CLOUDINARY_AVATAR_UPLOAD_PRESET: optionalTextSchema,
+    CLOUDINARY_BANNER_UPLOAD_PRESET: optionalTextSchema,
   })
   .superRefine((value, context) => {
+    if (value.EMAIL_PROVIDER === 'resend' && !value.EMAIL_API_KEY) {
+      context.addIssue({
+        code: 'custom',
+        path: ['EMAIL_API_KEY'],
+        message: 'EMAIL_API_KEY is required when EMAIL_PROVIDER=resend',
+      })
+    }
+
     if ((value.AUTH_COOKIE_DOMAIN || value.CSRF_COOKIE_DOMAIN) && !value.ALLOW_COOKIE_DOMAIN) {
       context.addIssue({
         code: 'custom',
@@ -220,6 +251,30 @@ export const environmentSchema = z
         code: 'custom',
         path: ['CSRF_COOKIE_DOMAIN'],
         message: 'Authentication and CSRF cookie domains must match',
+      })
+    }
+
+    if (value.AUTH_COOKIE_PATH !== value.CSRF_COOKIE_PATH) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CSRF_COOKIE_PATH'],
+        message: 'Authentication and CSRF cookies must use the same path',
+      })
+    }
+
+    if (value.AUTH_COOKIE_SAME_SITE !== value.CSRF_COOKIE_SAME_SITE) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CSRF_COOKIE_SAME_SITE'],
+        message: 'Authentication and CSRF cookies must use the same SameSite policy',
+      })
+    }
+
+    if (value.AUTH_COOKIE_SECURE !== value.CSRF_COOKIE_SECURE) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CSRF_COOKIE_SECURE'],
+        message: 'Authentication and CSRF cookies must use the same Secure policy',
       })
     }
     if (value.NODE_ENV === 'production' && !value.AUTH_COOKIE_SECURE) {
@@ -243,6 +298,73 @@ export const environmentSchema = z
         code: 'custom',
         path: ['AUTH_COOKIE_SAME_SITE'],
         message: 'SameSite=None requires secure authentication cookies',
+      })
+    }
+
+    if (value.NODE_ENV === 'production') {
+      for (const [field, url] of [
+        ['CLIENT_URL', value.CLIENT_URL],
+        ['PASSWORD_RESET_URL', value.PASSWORD_RESET_URL],
+        ['EMAIL_VERIFICATION_URL', value.EMAIL_VERIFICATION_URL],
+      ]) {
+        if (new URL(url).protocol !== 'https:') {
+          context.addIssue({
+            code: 'custom',
+            path: [field],
+            message: field + ' must use HTTPS in production',
+          })
+        }
+      }
+      if (value.EMAIL_PROVIDER !== 'resend' || !value.EMAIL_API_KEY) {
+        context.addIssue({
+          code: 'custom',
+          path: ['EMAIL_PROVIDER'],
+          message: 'Configure a working Resend email provider in production',
+        })
+      }
+      if (!value.REQUIRE_EMAIL_VERIFICATION) {
+        context.addIssue({
+          code: 'custom',
+          path: ['REQUIRE_EMAIL_VERIFICATION'],
+          message: 'Email verification must be enabled in production',
+        })
+      }
+      if (value.EMAIL_API_URL && new URL(value.EMAIL_API_URL).protocol !== 'https:') {
+        context.addIssue({
+          code: 'custom',
+          path: ['EMAIL_API_URL'],
+          message: 'EMAIL_API_URL must use HTTPS in production',
+        })
+      }
+      if (value.EMAIL_FROM.endsWith('.local')) {
+        context.addIssue({
+          code: 'custom',
+          path: ['EMAIL_FROM'],
+          message: 'EMAIL_FROM must use a verified sender domain',
+        })
+      }
+    }
+
+    const cloudinaryValues = [
+      value.CLOUDINARY_CLOUD_NAME,
+      value.CLOUDINARY_API_KEY,
+      value.CLOUDINARY_API_SECRET,
+      value.CLOUDINARY_AVATAR_UPLOAD_PRESET,
+      value.CLOUDINARY_BANNER_UPLOAD_PRESET,
+    ]
+    const configuredCloudinaryValues = cloudinaryValues.filter(Boolean).length
+    if (configuredCloudinaryValues > 0 && configuredCloudinaryValues !== cloudinaryValues.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CLOUDINARY_CLOUD_NAME'],
+        message: 'Configure all five Cloudinary variables together',
+      })
+    }
+    if (value.NODE_ENV === 'production' && configuredCloudinaryValues !== cloudinaryValues.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CLOUDINARY_CLOUD_NAME'],
+        message: 'Cloudinary credentials and signed upload presets are required in production',
       })
     }
 

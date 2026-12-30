@@ -11,7 +11,7 @@ import {
   resetPassword,
   verifyEmail,
 } from '../controllers/authController.js'
-import { authenticateAllowUnverified } from '../middleware/authenticate.js'
+import { authenticateAllowUnverified, authenticateOptional } from '../middleware/authenticate.js'
 import {
   loginLimiter,
   passwordResetLimiter,
@@ -20,6 +20,7 @@ import {
 } from '../middleware/rateLimiters.js'
 import { requireCsrf } from '../middleware/requireCsrf.js'
 import { validateRequest } from '../middleware/validateRequest.js'
+import { clearAuthCookie } from '../services/cookieService.js'
 import {
   changePasswordSchema,
   forgotPasswordSchema,
@@ -31,7 +32,7 @@ import {
 
 const router = Router()
 
-router.get('/csrf', getCsrfToken)
+router.get('/csrf', authenticateOptional, getCsrfToken)
 router.post(
   '/register',
   registrationLimiter,
@@ -77,5 +78,10 @@ router.post(
   validateRequest(verifyEmailSchema),
   verifyEmail,
 )
+
+router.use((error, _req, res, next) => {
+  clearAuthCookie(res)
+  next(error)
+})
 
 export default router

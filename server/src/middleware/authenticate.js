@@ -58,3 +58,26 @@ export async function authenticate(req, res, next) {
 export async function authenticateAllowUnverified(req, res, next) {
   await authenticateRequest(req, res, next, true)
 }
+
+export async function authenticateOptional(req, _res, next) {
+  const token = req.cookies[env.AUTH_COOKIE_NAME]
+
+  if (!token) {
+    next()
+    return
+  }
+
+  try {
+    const payload = verifyAuthToken(token)
+    const user = await User.findById(payload.sub).select('+authSessionVersion')
+
+    if (user && user.isActive && payload.tokenVersion === user.authSessionVersion) {
+      req.user = user
+      req.auth = payload
+    }
+  } catch {
+    req.user = undefined
+  }
+
+  next()
+}
