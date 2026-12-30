@@ -10,6 +10,8 @@ import {
   matches,
   myTournaments,
   publicPlayer,
+  publicParticipants,
+  myRegistration,
   register,
   registrations,
   remove,
@@ -39,7 +41,9 @@ router.get('/player/:username', publicPlayer)
 router.get('/dashboard/me', authenticate, dashboard)
 router.get('/my-tournaments', authenticate, myTournaments)
 router.get('/:slug', detail)
-router.get('/:id/registrations', registrations)
+router.get('/:id/registrations', authenticate, requireRole('SUPER_ADMIN'), registrations)
+router.get('/:id/participants', publicParticipants)
+router.get('/:id/my-registration', authenticate, myRegistration)
 router.get('/:id/matches', authenticateOptional, matches)
 router.get('/:id/leaderboard', leaderboard)
 router.post(

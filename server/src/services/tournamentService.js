@@ -192,6 +192,16 @@ export async function registerForTournament(userId, tournamentId, input) {
   }
 
   const teamMemberIds = teammateUsers.map((member) => member._id)
+  const participantIds = [currentUser._id, ...teamMemberIds]
+  const conflictingRegistration = await TournamentRegistration.findOne({
+    tournament: tournament._id,
+    status: { $in: ['REGISTERED', 'WAITLISTED'] },
+    $or: [{ user: { $in: participantIds } }, { teamMembers: { $in: participantIds } }],
+  }).select('_id')
+
+  if (conflictingRegistration) {
+    throw new HttpError(409, 'A player can only join one team in this tournament')
+  }
 
   const rawTournament = await Tournament.findById(tournamentId).lean()
 
@@ -301,8 +311,64 @@ export async function getTournamentRegistrations(tournamentId) {
     .populate('user', 'username displayName ign freeFireUid avatar')
     .populate('teamMembers', 'username displayName ign freeFireUid avatar')
     .sort({ createdAt: 1 })
-
   return registrations.map(serializeRegistration)
+}
+
+export async function getPublicTournamentParticipants(tournamentId) {
+  await assertPublicTournamentVisible(tournamentId)
+  const registrations = await TournamentRegistration.find({
+    tournament: tournamentId,
+    status: 'REGISTERED',
+  })
+    .populate('user', 'username displayName ign avatar')
+    .populate('teamMembers', 'username displayName ign avatar')
+    .sort({ createdAt: 1 })
+
+  return registrations.map((registration) => ({
+    id: registration._id.toString(),
+    user: registration.user ? {
+      id: registration.user._id.toString(),
+      username: registration.user.username,
+      displayName: registration.user.displayName,
+      ign: registration.user.ign ?? null,
+      avatar: registration.user.avatar ?? null,
+    } : null,
+    teamName: registration.teamName ?? null,
+    teamMembers: registration.teamMembers.map((member) => ({
+      id: member._id.toString(),
+      username: member.username,
+      displayName: member.displayName,
+      ign: member.ign ?? null,
+      avatar: member.avatar ?? null,
+    })),
+  }))
+}
+
+export async function getMyTournamentRegistration(userId, tournamentId) {
+  const registration = await TournamentRegistration.findOne({
+    tournament: tournamentId,
+    status: { $ne: 'CANCELLED' },
+    $or: [{ user: userId }, { teamMembers: userId }],
+  })
+    .populate('user', 'username displayName ign avatar')
+    .populate('teamMembers', 'username displayName ign avatar')
+
+  if (!registration) return null
+  return {
+    id: registration._id.toString(),
+    status: registration.status,
+    teamName: registration.teamName ?? null,
+    user: registration.user ? {
+      username: registration.user.username,
+      displayName: registration.user.displayName,
+      avatar: registration.user.avatar ?? null,
+    } : null,
+    teamMembers: registration.teamMembers.map((member) => ({
+      username: member.username,
+      displayName: member.displayName,
+      avatar: member.avatar ?? null,
+    })),
+  }
 }
 
 export async function updateRegistrationStatus(actorId, registrationId, status) {
@@ -331,8 +397,8 @@ export async function getTournamentMatches(tournamentId, userId = null, role = n
     Boolean(
       await TournamentRegistration.exists({
         tournament: tournamentId,
-        user: userId,
-        status: { $ne: 'CANCELLED' },
+        status: 'REGISTERED',
+        $or: [{ user: userId }, { teamMembers: userId }],
       }),
     )
   const canViewCredentials = isAdmin || isParticipant
@@ -472,6 +538,8 @@ export async function getPublicPlayer(username) {
     displayName: user.displayName,
     ign: user.ign ?? null,
     avatar: user.avatar ?? null,
+    banner: user.banner ?? null,
+    profileTheme: user.profileTheme ?? 'violet',
     bio: user.bio ?? null,
     joinedAt: user.createdAt,
     tournamentRegistrations: registrationCount,

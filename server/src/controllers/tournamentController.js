@@ -10,6 +10,8 @@ import {
   getTournamentLeaderboard,
   getTournamentMatches,
   getTournamentRegistrations,
+  getPublicTournamentParticipants,
+  getMyTournamentRegistration,
   listTournaments,
   registerForTournament,
   saveMatchResults,
@@ -46,6 +48,16 @@ export async function myTournaments(req, res) {
 export async function registrations(req, res) {
   const participants = await getTournamentRegistrations(req.params.id)
   res.status(200).json({ success: true, participants })
+}
+
+export async function publicParticipants(req, res) {
+  const participants = await getPublicTournamentParticipants(req.params.id)
+  res.status(200).json({ success: true, participants })
+}
+
+export async function myRegistration(req, res) {
+  const registration = await getMyTournamentRegistration(req.user._id.toString(), req.params.id)
+  res.status(200).json({ success: true, registration })
 }
 
 export async function matches(req, res) {

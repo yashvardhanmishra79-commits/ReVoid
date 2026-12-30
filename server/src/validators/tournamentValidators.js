@@ -28,15 +28,23 @@ const createTournamentBaseSchema = z
   })
   .strict()
 
-export const createTournamentSchema = createTournamentBaseSchema.refine(
-  (value) => value.registrationEndsAt <= value.startAt,
-  {
+export const createTournamentSchema = createTournamentBaseSchema
+  .refine((value) => value.registrationEndsAt <= value.startAt, {
     path: ['registrationEndsAt'],
     message: 'Registration end must be before tournament start',
-  },
-)
+  })
+  .refine((value) => value.entryFee === 0, {
+    path: ['entryFee'],
+    message: 'Paid tournaments are disabled until payment processing is implemented',
+  })
 
-export const updateTournamentSchema = createTournamentBaseSchema.partial().strict()
+export const updateTournamentSchema = createTournamentBaseSchema
+  .partial()
+  .strict()
+  .refine((value) => value.entryFee === undefined || value.entryFee === 0, {
+    path: ['entryFee'],
+    message: 'Paid tournaments are disabled until payment processing is implemented',
+  })
 
 export const registerTournamentSchema = z
   .object({

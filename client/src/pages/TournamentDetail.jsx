@@ -10,7 +10,8 @@ import {
   getTournament,
   getTournamentLeaderboard,
   getTournamentMatches,
-  getTournamentRegistrations,
+  getTournamentParticipants,
+  getMyTournamentRegistration,
   registerForTournament,
 } from '../services/tournamentApi.js'
 
@@ -20,6 +21,7 @@ export default function TournamentDetail() {
   const { user } = useAuth()
   const [tournament, setTournament] = useState(null)
   const [participants, setParticipants] = useState([])
+  const [myRegistration, setMyRegistration] = useState(null)
   const [matches, setMatches] = useState([])
   const [standings, setStandings] = useState([])
   const [teamName, setTeamName] = useState('')
@@ -42,15 +44,17 @@ export default function TournamentDetail() {
           return
         }
         setTournament(data)
-        const [participantData, matchData, standingData] = await Promise.all([
-          getTournamentRegistrations(data.id),
+        const [participantData, matchData, standingData, registrationData] = await Promise.all([
+          getTournamentParticipants(data.id),
           getTournamentMatches(data.id),
           getTournamentLeaderboard(data.id),
+          user ? getMyTournamentRegistration(data.id) : Promise.resolve(null),
         ])
         if (active) {
           setParticipants(participantData)
           setMatches(matchData)
           setStandings(standingData)
+          setMyRegistration(registrationData)
         }
       } catch (requestError) {
         if (active) {
@@ -68,7 +72,7 @@ export default function TournamentDetail() {
     return () => {
       active = false
     }
-  }, [slug])
+  }, [slug, user?.username])
 
   async function register(event) {
     event.preventDefault()
@@ -83,16 +87,13 @@ export default function TournamentDetail() {
     setSubmitting(true)
 
     try {
-      await registerForTournament(tournament.id, {
+      const registration = await registerForTournament(tournament.id, {
         teamName: teamName || undefined,
-        teamMembers: teamMembers
-          .split(',')
-          .map((member) => member.trim().toLowerCase())
-          .filter(Boolean),
+        teamMembers: teamMembers.split(',').map((member) => member.trim().toLowerCase()).filter(Boolean),
       })
-      setSuccess('Tournament registration submitted.')
-      const participantData = await getTournamentRegistrations(tournament.id)
-      setParticipants(participantData)
+      setMyRegistration(registration)
+      setSuccess(registration.status === 'WAITLISTED' ? 'You have been added to the waitlist.' : 'Tournament registration submitted.')
+      setParticipants(await getTournamentParticipants(tournament.id))
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to register'))
     } finally {
@@ -106,9 +107,9 @@ export default function TournamentDetail() {
 
     try {
       await cancelTournamentRegistration(tournament.id)
+      setMyRegistration(null)
       setSuccess('Registration cancelled.')
-      const participantData = await getTournamentRegistrations(tournament.id)
-      setParticipants(participantData)
+      setParticipants(await getTournamentParticipants(tournament.id))
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to cancel registration'))
     }
@@ -130,9 +131,8 @@ export default function TournamentDetail() {
     )
   }
 
-  const isRegistered = participants.some(
-    (participant) => participant.user?.username === user?.username,
-  )
+  const isRegistered = ['REGISTERED', 'WAITLISTED'].includes(myRegistration?.status)
+  const isWaitlisted = myRegistration?.status === 'WAITLISTED'
 
   return (
     <PageShell
@@ -169,7 +169,7 @@ export default function TournamentDetail() {
               <div>
                 <p className="text-xs text-[#A1A1AA]">Entry fee</p>
                 <p className="mt-1 font-medium">
-                  {tournament.entryFee > 0 ? 'Payment required' : 'Free'}
+                  {tournament.entryFee > 0 ? 'Paid entry unavailable' : 'Free'}
                 </p>
               </div>
             </div>
@@ -213,13 +213,16 @@ export default function TournamentDetail() {
               </div>
             ) : null}
             {isRegistered ? (
-              <button
+              <>
+                {isWaitlisted ? <p className="mt-4 text-sm text-[#FCD34D]">You are on the waitlist and will be promoted if a slot opens.</p> : null}
+                <button
                 type="button"
                 onClick={cancelRegistration}
                 className="mt-5 min-h-11 rounded-xl border border-[#FCA5A5]/40 px-5 py-3 text-sm font-semibold text-[#FCA5A5]"
               >
                 Cancel registration
-              </button>
+                </button>
+              </>
             ) : (
               <form onSubmit={register} className="mt-5 space-y-4">
                 {tournament.mode !== 'SOLO' ? (
@@ -241,10 +244,10 @@ export default function TournamentDetail() {
                 ) : null}
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || tournament.entryFee > 0}
                   className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
                 >
-                  {submitting ? 'Registering…' : 'Register'}
+                  {submitting ? 'Registering…' : tournament.entryFee > 0 ? 'Paid entry unavailable' : 'Register'}
                 </button>
               </form>
             )}

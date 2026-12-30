@@ -15,6 +15,16 @@ export async function getTournamentRegistrations(id) {
   return response.data.participants
 }
 
+export async function getTournamentParticipants(id) {
+  const response = await api.get(`/tournaments/${id}/participants`)
+  return response.data.participants
+}
+
+export async function getMyTournamentRegistration(id) {
+  const response = await api.get(`/tournaments/${id}/my-registration`)
+  return response.data.registration
+}
+
 export async function getTournamentMatches(id) {
   const response = await api.get(`/tournaments/${id}/matches`)
   return response.data.matches
