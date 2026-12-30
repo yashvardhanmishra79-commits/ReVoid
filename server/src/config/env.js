@@ -286,6 +286,12 @@ export const environmentSchema = z
       if (value.EMAIL_PROVIDER !== 'resend' || !value.EMAIL_API_KEY) {
         context.addIssue({ code: 'custom', path: ['EMAIL_PROVIDER'], message: 'Configure a working Resend email provider in production' })
       }
+      if (!value.REQUIRE_EMAIL_VERIFICATION) {
+        context.addIssue({ code: 'custom', path: ['REQUIRE_EMAIL_VERIFICATION'], message: 'Email verification must be enabled in production' })
+      }
+      if (value.EMAIL_API_URL && new URL(value.EMAIL_API_URL).protocol !== 'https:') {
+        context.addIssue({ code: 'custom', path: ['EMAIL_API_URL'], message: 'EMAIL_API_URL must use HTTPS in production' })
+      }
       if (value.EMAIL_FROM.endsWith('.local')) {
         context.addIssue({ code: 'custom', path: ['EMAIL_FROM'], message: 'EMAIL_FROM must use a verified sender domain' })
       }

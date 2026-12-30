@@ -82,6 +82,8 @@ revoid-tournament-platform/
 └── package.json
 ```
 
+See docs/DEPLOYMENT.md for the production environment and hosting checklist.
+
 ## Prerequisites
 
 - Node.js 20.19 or newer

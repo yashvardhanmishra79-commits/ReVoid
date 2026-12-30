@@ -31,6 +31,7 @@ function serializeTournament(tournament) {
     startAt: tournament.startAt,
     registrationEndsAt: tournament.registrationEndsAt,
     maxParticipants: tournament.maxParticipants,
+    registeredCount: tournament.registeredCount ?? 0,
     entryFee: tournament.entryFee,
     prizePool: tournament.prizePool ?? null,
     rules: tournament.rules ?? null,
@@ -598,13 +599,16 @@ export async function getPublicPlayer(username) {
 
 export async function getDashboard(userId) {
   const [registrations, upcomingMatches, recentResults] = await Promise.all([
-    TournamentRegistration.find({ user: userId, status: { $ne: 'CANCELLED' } })
+    TournamentRegistration.find({
+      $or: [{ user: userId }, { teamMembers: userId }],
+      status: { $ne: 'CANCELLED' },
+    })
       .populate('tournament')
       .sort({ createdAt: -1 }),
     Match.find({
       tournament: {
         $in: await TournamentRegistration.distinct('tournament', {
-          user: userId,
+          $or: [{ user: userId }, { teamMembers: userId }],
           status: { $ne: 'CANCELLED' },
         }),
       },

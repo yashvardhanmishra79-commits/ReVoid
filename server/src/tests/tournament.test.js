@@ -376,6 +376,35 @@ test('capacity reservation races allow only maxParticipants registered', async (
     'REGISTERED',
     'WAITLISTED',
   ])
+  const registeredJar = bodyA.registration.status === 'REGISTERED' ? jarA : jarB
+  const waitlistedRegistration = await TournamentRegistration.findOne({
+    tournament: tournament._id,
+    status: 'WAITLISTED',
+  })
+  assert.ok(waitlistedRegistration)
+  assert.equal((await Tournament.findById(tournament._id)).registeredCount, 1)
+
+  const cancelResponse = await request(
+    registeredJar,
+    '/api/v1/tournaments/' + tournament._id + '/register',
+    { method: 'DELETE', csrfToken: await csrfFor(registeredJar) },
+  )
+  assert.equal(cancelResponse.status, 200)
+  assert.equal((await Tournament.findById(tournament._id)).registeredCount, 0)
+
+  const admin = await User.findOne({ username: 'tournament_admin' }).select('+authSessionVersion')
+  const adminJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
+  const promoteResponse = await request(
+    adminJar,
+    '/api/v1/tournaments/admin/registrations/' + waitlistedRegistration._id + '/status',
+    {
+      method: 'PATCH',
+      body: { status: 'REGISTERED' },
+      csrfToken: await csrfFor(adminJar),
+    },
+  )
+  assert.equal(promoteResponse.status, 200)
+  assert.equal((await Tournament.findById(tournament._id)).registeredCount, 1)
 })
 
 test('team registration validation rejects missing team name, duplicate teammates and self', async () => {

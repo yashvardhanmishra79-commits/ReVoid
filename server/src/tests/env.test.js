@@ -24,6 +24,7 @@ const baseEnvironment = {
   CSRF_COOKIE_SAME_SITE: 'lax',
   ALLOW_COOKIE_DOMAIN: 'false',
   EMAIL_PROVIDER: 'resend',
+  REQUIRE_EMAIL_VERIFICATION: 'true',
   EMAIL_API_KEY: 're_test_key',
   EMAIL_FROM: 'noreply@example.com',
   EMAIL_API_URL: 'https://api.resend.com/emails',
@@ -84,8 +85,10 @@ test('production requires HTTPS URLs, Resend and all Cloudinary settings', () =>
   const insecureReset = environmentSchema.safeParse({ ...baseEnvironment, PASSWORD_RESET_URL: 'http://app.example.com/reset-password' })
   const missingCloudinary = environmentSchema.safeParse({ ...baseEnvironment, CLOUDINARY_BANNER_UPLOAD_PRESET: '' })
   const localSender = environmentSchema.safeParse({ ...baseEnvironment, EMAIL_FROM: 'noreply@revoid.local' })
+  const noVerification = environmentSchema.safeParse({ ...baseEnvironment, REQUIRE_EMAIL_VERIFICATION: 'false' })
   assert.equal(noEmail.success, false)
   assert.equal(insecureReset.success, false)
   assert.equal(missingCloudinary.success, false)
   assert.equal(localSender.success, false)
+  assert.equal(noVerification.success, false)
 })

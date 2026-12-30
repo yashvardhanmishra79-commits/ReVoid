@@ -164,7 +164,7 @@ export default function TournamentDetail() {
               </div>
               <div>
                 <p className="text-xs text-[#A1A1AA]">Capacity</p>
-                <p className="mt-1 font-medium">{tournament.maxParticipants}</p>
+                <p className="mt-1 font-medium">{tournament.registeredCount ?? 0} / {tournament.maxParticipants}</p>
               </div>
               <div>
                 <p className="text-xs text-[#A1A1AA]">Entry fee</p>
