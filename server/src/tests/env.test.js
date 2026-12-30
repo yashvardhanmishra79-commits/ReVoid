@@ -23,6 +23,13 @@ const baseEnvironment = {
   AUTH_COOKIE_SAME_SITE: 'lax',
   CSRF_COOKIE_SAME_SITE: 'lax',
   ALLOW_COOKIE_DOMAIN: 'false',
+  EMAIL_PROVIDER: 'resend',
+  EMAIL_API_KEY: 're_test_key',
+  EMAIL_FROM: 'noreply@example.com',
+  CLOUDINARY_CLOUD_NAME: 'revoid',
+  CLOUDINARY_API_KEY: '123456789',
+  CLOUDINARY_API_SECRET: 'cloudinary-test-secret',
+  CLOUDINARY_UPLOAD_PRESET: 'revoid_profile_signed',
 }
 
 test('production rejects insecure cookie settings', () => {
@@ -63,6 +70,25 @@ test('authentication and CSRF cookie domains must match', () => {
     AUTH_COOKIE_DOMAIN: 'app.example.com',
     CSRF_COOKIE_DOMAIN: 'csrf.example.com',
     ALLOW_COOKIE_DOMAIN: 'true',
+  })
+
+  assert.equal(result.success, false)
+})
+
+test('production requires a real email provider and complete image storage credentials', () => {
+  const result = environmentSchema.safeParse({
+    ...baseEnvironment,
+    EMAIL_PROVIDER: 'disabled',
+    CLOUDINARY_API_SECRET: '',
+  })
+
+  assert.equal(result.success, false)
+})
+
+test('Cloudinary credentials and signed upload preset must be configured together', () => {
+  const result = environmentSchema.safeParse({
+    ...baseEnvironment,
+    CLOUDINARY_UPLOAD_PRESET: '',
   })
 
   assert.equal(result.success, false)

@@ -68,7 +68,8 @@ rate limiting. JSON and URL-encoded bodies are limited to 10 KB.
 - Reset responses are generic to avoid enumeration.
 - Public registration always creates USER role.
 - Super Admin provisioning is CLI-only and refuses existing accounts.
-- Email provider is disabled by default.
+- Resend email delivery is supported; production startup rejects disabled email delivery.
+- Cloudinary upload signatures are generated server-side for the authenticated player; the API secret is never sent to the browser.
 - Logout increments the per-user authentication session version, invalidating all
   JWT sessions for that user.
 - Password change and password reset also increment the session version.
@@ -80,6 +81,10 @@ rate limiting. JSON and URL-encoded bodies are limited to 10 KB.
 - Registration duplicate responses use a generic 201 response to avoid a direct
   status-based existence oracle. The trade-off is that duplicate UX feedback is
   intentionally generic.
+
+## Profile media
+
+Avatar and banner uploads use signed Cloudinary upload parameters. The API signs a fixed folder, per-user public ID and server-selected transformation. The client cannot choose another user's public ID or the transformation. Cloudinary must enforce image-only formats and a 5 MB upload limit through account/upload-preset restrictions; browser-side checks are not a security boundary.
 
 ## Unified player profile
 
@@ -105,6 +110,8 @@ distributed IPs. Login keying also uses the normalized identifier when available
 MongoDB is connected before HTTP traffic is accepted. Readiness returns 503 if
 the database is unavailable. Graceful shutdown closes HTTP traffic before
 disconnecting MongoDB and is bounded by a timeout.
+
+Registration returns the same generic response for new and duplicate accounts and does not issue an authenticated session. Players sign in after registration. This avoids exposing account existence through response fields or auth cookies.
 
 ## Payment restriction
 

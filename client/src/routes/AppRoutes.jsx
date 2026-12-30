@@ -46,9 +46,11 @@ export default function AppRoutes() {
             <Route path="verify-email" element={<VerifyEmail />} />
             <Route element={<ProtectedRoute />}>
               <Route path="profile" element={<Profile />} />
+              <Route path="dashboard" element={<Dashboard />} />
             </Route>
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="admin" element={<Admin />} />
+            <Route element={<ProtectedRoute allowedRoles={['SUPER_ADMIN']} />}>
+              <Route path="admin" element={<Admin />} />
+            </Route>
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

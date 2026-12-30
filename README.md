@@ -13,9 +13,9 @@ This repository contains the project foundation and authentication/user-account 
 - ESLint, accessibility linting, Prettier and Node test configuration
 - Architecture and security documentation
 - Secure HttpOnly JWT cookie authentication
-- Unified player profile
+- Unified player profile with custom avatar, banner, bio, game identity and selectable accent theme
 - Password change and reset architecture
-- Email verification architecture
+- Resend email delivery for password reset and email verification (requires provider credentials)
 - CSRF protection
 - Controlled Super Admin provisioning
 
@@ -260,9 +260,10 @@ automation but can leak through shell history/process inspection.
 
 ## Email provider status
 
-`EMAIL_PROVIDER=disabled` is the default. Password reset and email verification
-token architecture exists, but email delivery is not operational until a real
-provider is configured and tested.
+A Resend adapter is implemented for password reset and email verification.
+Production startup requires EMAIL_PROVIDER=resend, a valid API key and a sender
+domain verified with the provider. Local development may use
+EMAIL_PROVIDER=disabled.
 
 When `REQUIRE_EMAIL_VERIFICATION=true`, existing JWTs are checked in authentication
 middleware. Unverified users are allowed only on session restoration, logout,
@@ -274,6 +275,17 @@ verification. Protected application endpoints remain blocked.
 Logout requires authentication and increments `authSessionVersion`. This invalidates
 all JWT sessions for that user, including copied JWTs. Password change and reset
 also increment the version. Browser cookie clearing alone is not revocation.
+
+## Production deployment
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the production environment,
+Cloudinary image uploads, email delivery, cookie topology, health checks and
+release checklist. GitHub Actions runs formatting, lint, tests and the production
+frontend build on pushes and pull requests.
+
+Production startup requires secure cookies, Resend credentials and Cloudinary
+credentials. The API cannot be deployed to production until those external
+service credentials and domain settings are supplied.
 
 ## Development roadmap
 

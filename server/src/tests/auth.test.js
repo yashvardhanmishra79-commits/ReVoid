@@ -727,6 +727,59 @@ test('email verification rejects invalid, expired and reused tokens', async () =
   assert.equal(expiredResponse.status, 400)
 })
 
+test('profile media signatures are authenticated, CSRF-protected and scoped to the player', async () => {
+  const originalCloudName = process.env.CLOUDINARY_CLOUD_NAME
+  const originalApiKey = process.env.CLOUDINARY_API_KEY
+  const originalApiSecret = process.env.CLOUDINARY_API_SECRET
+  const originalUploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET
+  process.env.CLOUDINARY_CLOUD_NAME = 'revoidtest'
+  process.env.CLOUDINARY_API_KEY = '123456789'
+  process.env.CLOUDINARY_API_SECRET = 'cloudinary-test-secret'
+  process.env.CLOUDINARY_UPLOAD_PRESET = 'revoid_profile_signed'
+
+  try {
+    const jar = new Map()
+    const loginResponse = await loginUser(jar, 'login_player', 'NewStrongPassword123!')
+    assert.equal(loginResponse.status, 200)
+    const csrfToken = await getCsrfToken(jar)
+    const response = await request(jar, '/api/v1/users/me/media-signature', {
+      method: 'POST',
+      body: { kind: 'avatar' },
+      csrfToken,
+    })
+    const body = await response.json()
+
+    assert.equal(response.status, 200)
+    assert.equal(body.cloudName, 'revoidtest')
+    assert.equal(body.publicId, 'user-' + (await User.findOne({ username: 'login_player' }))._id + '-avatar')
+    assert.match(body.signature, /^[a-f0-9]{40}$/)
+    assert.match(body.uploadUrl, /^https:\/\/api\.cloudinary\.com\//)
+
+    const invalidKindResponse = await request(jar, '/api/v1/users/me/media-signature', {
+      method: 'POST',
+      body: { kind: 'document' },
+      csrfToken,
+    })
+    assert.equal(invalidKindResponse.status, 400)
+
+    const unauthorizedResponse = await request(new Map(), '/api/v1/users/me/media-signature', {
+      method: 'POST',
+      body: { kind: 'avatar' },
+      csrfToken: await getCsrfToken(new Map()),
+    })
+    assert.equal(unauthorizedResponse.status, 401)
+  } finally {
+    if (originalCloudName === undefined) delete process.env.CLOUDINARY_CLOUD_NAME
+    else process.env.CLOUDINARY_CLOUD_NAME = originalCloudName
+    if (originalApiKey === undefined) delete process.env.CLOUDINARY_API_KEY
+    else process.env.CLOUDINARY_API_KEY = originalApiKey
+    if (originalApiSecret === undefined) delete process.env.CLOUDINARY_API_SECRET
+    else process.env.CLOUDINARY_API_SECRET = originalApiSecret
+    if (originalUploadPreset === undefined) delete process.env.CLOUDINARY_UPLOAD_PRESET
+    else process.env.CLOUDINARY_UPLOAD_PRESET = originalUploadPreset
+  }
+})
+
 test('role middleware prevents USER access and allows SUPER_ADMIN', () => {
   const superAdminOnly = requireRole('SUPER_ADMIN')
   let nextCalled = false

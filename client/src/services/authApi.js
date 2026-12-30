@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { api, setCsrfToken } from './api.js'
 
 function updateCsrfToken(response) {
@@ -21,8 +22,7 @@ export async function getCurrentUser() {
 
 export async function register(input) {
   const response = await api.post('/auth/register', input)
-  const data = updateCsrfToken(response)
-  return data
+  return response.data
 }
 
 export async function login(input) {
@@ -38,6 +38,49 @@ export async function logout() {
 export async function updateProfile(input) {
   const response = await api.patch('/users/me', input)
   return response.data.user
+}
+
+export async function uploadProfileImage(file, kind) {
+  const signatureResponse = await api.post('/users/me/media-signature', { kind })
+  const signature = signatureResponse.data
+  const formData = new FormData()
+
+  formData.append('file', file)
+  formData.append('api_key', signature.apiKey)
+  formData.append('timestamp', String(signature.timestamp))
+  formData.append('signature', signature.signature)
+  formData.append('folder', signature.folder)
+  formData.append('public_id', signature.publicId)
+  formData.append('overwrite', String(signature.overwrite))
+  formData.append('transformation', signature.transformation)
+  formData.append('upload_preset', signature.uploadPreset)
+
+  const uploadResponse = await axios.post(signature.uploadUrl, formData, {
+    timeout: 30_000,
+  })
+  const secureUrl = uploadResponse.data?.secure_url
+  const expectedPublicId = signature.folder + '/' + signature.publicId
+
+  let uploadedUrl
+
+  try {
+    uploadedUrl = new URL(secureUrl)
+  } catch {
+    throw new Error('Image provider returned an invalid image URL')
+  }
+
+  if (
+    uploadedUrl.protocol !== 'https:' ||
+    uploadedUrl.hostname !== 'res.cloudinary.com' ||
+    !uploadedUrl.pathname.startsWith('/' + signature.cloudName + '/image/upload/') ||
+    uploadResponse.data?.public_id !== expectedPublicId
+  ) {
+    throw new Error('Image provider returned an unexpected image URL')
+  }
+
+  const field = kind === 'avatar' ? 'avatar' : 'banner'
+  const profileResponse = await api.patch('/users/me', { [field]: secureUrl })
+  return profileResponse.data.user
 }
 
 export async function changePassword(input) {

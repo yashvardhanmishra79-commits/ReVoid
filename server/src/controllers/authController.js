@@ -29,28 +29,11 @@ function setAuthenticationCookie(response, user) {
 }
 
 export async function register(req, res) {
-  const { user, duplicate, emailVerificationSent } = await registerUser(req.body)
-
-  if (duplicate) {
-    res.status(201).json({
-      success: true,
-      message: 'If account was created, sign in with your credentials',
-      accountCreated: false,
-      user: null,
-    })
-    return
-  }
-
-  setAuthenticationCookie(res, user)
-  const csrfToken = rotateCsrfToken(res, user.authSessionVersion)
+  await registerUser(req.body)
 
   res.status(201).json({
     success: true,
-    message: 'Account created successfully',
-    accountCreated: true,
-    user: serializeUser(user),
-    emailVerificationSent,
-    csrfToken,
+    message: 'If an account can be created, you can sign in with your credentials.',
   })
 }
 

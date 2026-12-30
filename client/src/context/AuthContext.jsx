@@ -56,9 +56,8 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async (input) => {
     setError(null)
-    const data = await authApi.register(input)
-    setUser(data.user ?? null)
-    return data
+    setUser(null)
+    return authApi.register(input)
   }, [])
 
   const logout = useCallback(async () => {
@@ -71,6 +70,13 @@ export function AuthProvider({ children }) {
   const updateProfile = useCallback(async (input) => {
     setError(null)
     const updatedUser = await authApi.updateProfile(input)
+    setUser(updatedUser)
+    return updatedUser
+  }, [])
+
+  const uploadProfileImage = useCallback(async (file, kind) => {
+    setError(null)
+    const updatedUser = await authApi.uploadProfileImage(file, kind)
     setUser(updatedUser)
     return updatedUser
   }, [])
@@ -112,6 +118,7 @@ export function AuthProvider({ children }) {
       register,
       logout,
       updateProfile,
+      uploadProfileImage,
       changePassword,
       forgotPassword,
       resetPassword,
@@ -127,6 +134,7 @@ export function AuthProvider({ children }) {
       register,
       logout,
       updateProfile,
+      uploadProfileImage,
       changePassword,
       forgotPassword,
       resetPassword,

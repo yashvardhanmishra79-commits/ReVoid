@@ -101,10 +101,13 @@ existence oracle, but duplicate UX feedback is generic.
 ### Profile and password
 
 - `PATCH /api/v1/users/me`
+- `POST /api/v1/users/me/media-signature` (authenticated, CSRF-protected Cloudinary upload signature)
 - `PATCH /api/v1/auth/change-password`
 
-Profile updates are strict and allow only displayName, ign, freeFireUid, avatar
-and bio. Role and email changes are rejected.
+Profile updates are strict and allow only displayName, ign, freeFireUid, avatar,
+banner, profileTheme and bio. Role and email changes are rejected. Avatar and
+banner upload signatures are generated only for the authenticated account; the
+Cloudinary API secret is never returned to the client.
 
 ### Password reset
 
@@ -119,7 +122,7 @@ hashed in MongoDB and expire. Reuse is rejected.
 - `POST /api/v1/auth/email-verification/request`
 - `POST /api/v1/auth/verify-email`
 
-Email verification is architecture-only while `EMAIL_PROVIDER=disabled`.
+Email verification and password-reset delivery use the Resend adapter when EMAIL_PROVIDER=resend and a verified sender domain is configured. EMAIL_PROVIDER=disabled is for local development and tests only.
 
 ## CSRF
 

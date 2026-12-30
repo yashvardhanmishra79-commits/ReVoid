@@ -177,6 +177,60 @@ describe('authentication routes', () => {
     expect(screen.getByText('login page')).toBeTruthy()
   })
 
+  test('dashboard requires an authenticated player', () => {
+    const value = { user: null, loading: false }
+    render(
+      <AuthContext.Provider value={value}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Routes>
+            <Route path="/login" element={<div>login page</div>} />
+            <Route element={<ProtectedRoute />}>
+              <Route path="/dashboard" element={<div>dashboard page</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    expect(screen.getByText('login page')).toBeTruthy()
+  })
+
+  test('admin route rejects a regular player', () => {
+    const value = { user: { username: 'player', role: 'USER' }, loading: false }
+    render(
+      <AuthContext.Provider value={value}>
+        <MemoryRouter initialEntries={['/admin']}>
+          <Routes>
+            <Route path="/" element={<div>home page</div>} />
+            <Route element={<ProtectedRoute allowedRoles={['SUPER_ADMIN']} />}>
+              <Route path="/admin" element={<div>admin page</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    expect(screen.getByText('home page')).toBeTruthy()
+  })
+
+  test('admin route allows a super admin', () => {
+    const value = { user: { username: 'root', role: 'SUPER_ADMIN' }, loading: false }
+    render(
+      <AuthContext.Provider value={value}>
+        <MemoryRouter initialEntries={['/admin']}>
+          <Routes>
+            <Route path="/" element={<div>home page</div>} />
+            <Route element={<ProtectedRoute allowedRoles={['SUPER_ADMIN']} />}>
+              <Route path="/admin" element={<div>admin page</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    expect(screen.getByText('admin page')).toBeTruthy()
+  })
+
   test('public-only route redirects authenticated users', () => {
     const value = {
       user: { username: 'player', role: 'USER' },

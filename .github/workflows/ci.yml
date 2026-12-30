@@ -1,0 +1,54 @@
+name: ReVoid CI
+
+on:
+  push:
+    branches: [main, release/production-readiness]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate application
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint client and server
+        run: npm run lint
+
+      - name: Run backend and frontend tests
+        run: npm test
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27017/revoid_ci
+
+      - name: Build production frontend
+        run: npm run build
+        env:
+          VITE_API_URL: https://api.example.invalid/api/v1
+          VITE_CSRF_HEADER_NAME: x-csrf-token

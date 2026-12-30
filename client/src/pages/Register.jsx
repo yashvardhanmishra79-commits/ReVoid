@@ -62,15 +62,9 @@ export default function Register() {
     setLoading(true)
 
     try {
-      const data = await register(form)
-
-      if (data.accountCreated) {
-        setSuccess('Account created successfully.')
-        window.setTimeout(() => navigate('/profile', { replace: true }), 700)
-      } else {
-        setSuccess('If account was created, sign in with your credentials.')
-        window.setTimeout(() => navigate('/login', { replace: true }), 700)
-      }
+      await register(form)
+      setSuccess('If an account can be created, you can sign in with these credentials.')
+      window.setTimeout(() => navigate('/login', { replace: true }), 900)
     } catch (error) {
       setApiError(getApiErrorMessage(error, 'Registration failed'))
     } finally {

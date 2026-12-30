@@ -25,17 +25,11 @@ const clientUrlSchema = z
     }
 
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      context.addIssue({
-        code: 'custom',
-        message: 'CLIENT_URL must use HTTP or HTTPS',
-      })
+      context.addIssue({ code: 'custom', message: 'CLIENT_URL must use HTTP or HTTPS' })
     }
 
     if (url.username || url.password) {
-      context.addIssue({
-        code: 'custom',
-        message: 'CLIENT_URL must not contain credentials',
-      })
+      context.addIssue({ code: 'custom', message: 'CLIENT_URL must not contain credentials' })
     }
 
     if (url.pathname !== '/' || url.search || url.hash) {
@@ -47,9 +41,7 @@ const clientUrlSchema = z
   })
 
 const booleanSchema = z.enum(['true', 'false']).transform((value) => value === 'true')
-
 const cookieSameSiteSchema = z.enum(['lax', 'strict', 'none'])
-
 const cookieDomainSchema = z.preprocess(
   (value) => (value === '' ? undefined : value),
   z
@@ -78,19 +70,20 @@ const optionalUrlSchema = z.preprocess(
   (value) => (value === '' ? undefined : value),
   urlSchema.optional(),
 )
+const optionalText = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().trim().min(1).optional(),
+)
 
 const namedTrustProxyValues = new Set(['loopback', 'linklocal', 'uniquelocal'])
 
 function isValidCidr(value) {
   const [address, prefix] = value.split('/')
 
-  if (!address || !prefix || !/^\d+$/.test(prefix)) {
-    return false
-  }
+  if (!address || !prefix || !/^\d+$/.test(prefix)) return false
 
   const addressFamily = isIP(address)
   const maximumPrefix = addressFamily === 4 ? 32 : addressFamily === 6 ? 128 : 0
-
   return maximumPrefix > 0 && Number(prefix) <= maximumPrefix
 }
 
@@ -103,9 +96,7 @@ const trustProxySchema = z
   .trim()
   .optional()
   .superRefine((value, context) => {
-    if (!value || value === 'false') {
-      return
-    }
+    if (!value || value === 'false') return
 
     if (value === 'true') {
       context.addIssue({
@@ -117,19 +108,16 @@ const trustProxySchema = z
 
     if (/^\d+$/.test(value)) {
       const hopCount = Number(value)
-
       if (hopCount < 1 || hopCount > 10) {
         context.addIssue({
           code: 'custom',
           message: 'TRUST_PROXY hop count must be between 1 and 10',
         })
       }
-
       return
     }
 
     const entries = value.split(',').map((entry) => entry.trim())
-
     if (entries.length === 0 || entries.some((entry) => !entry || !isValidTrustProxyEntry(entry))) {
       context.addIssue({
         code: 'custom',
@@ -138,14 +126,8 @@ const trustProxySchema = z
     }
   })
   .transform((value) => {
-    if (!value || value === 'false') {
-      return false
-    }
-
-    if (/^\d+$/.test(value)) {
-      return Number(value)
-    }
-
+    if (!value || value === 'false') return false
+    if (/^\d+$/.test(value)) return Number(value)
     return value.split(',').map((entry) => entry.trim())
   })
 
@@ -193,14 +175,19 @@ export const environmentSchema = z
       .regex(/^[A-Za-z0-9-]+$/, 'Header name contains unsupported characters')
       .default('x-csrf-token'),
     REQUIRE_EMAIL_VERIFICATION: booleanSchema.default('false'),
-    EMAIL_PROVIDER: z.literal('disabled').default('disabled'),
+    EMAIL_PROVIDER: z.enum(['disabled', 'resend']).default('disabled'),
     EMAIL_FROM: z.string().trim().email().default('noreply@revoid.local'),
-    EMAIL_API_KEY: z.string().trim().optional(),
-    EMAIL_API_URL: optionalUrlSchema,
+    EMAIL_API_KEY: optionalText,
+    EMAIL_API_URL: optionalUrlSchema.default('https://api.resend.com/emails'),
     PASSWORD_RESET_URL: urlSchema.default('http://localhost:5173/reset-password'),
     EMAIL_VERIFICATION_URL: urlSchema.default('http://localhost:5173/verify-email'),
     PASSWORD_RESET_TOKEN_TTL_MS: z.coerce.number().int().positive().default(3_600_000),
     EMAIL_VERIFICATION_TOKEN_TTL_MS: z.coerce.number().int().positive().default(86_400_000),
+    CLOUDINARY_CLOUD_NAME: z
+      .preprocess((value) => (value === '' ? undefined : value), z.string().trim().regex(/^[a-z0-9-]+$/i).optional()),
+    CLOUDINARY_API_KEY: optionalText,
+    CLOUDINARY_API_SECRET: optionalText,
+    CLOUDINARY_UPLOAD_PRESET: optionalText,
   })
   .superRefine((value, context) => {
     if ((value.AUTH_COOKIE_DOMAIN || value.CSRF_COOKIE_DOMAIN) && !value.ALLOW_COOKIE_DOMAIN) {
@@ -222,6 +209,7 @@ export const environmentSchema = z
         message: 'Authentication and CSRF cookie domains must match',
       })
     }
+
     if (value.NODE_ENV === 'production' && !value.AUTH_COOKIE_SECURE) {
       context.addIssue({
         code: 'custom',
@@ -253,6 +241,46 @@ export const environmentSchema = z
         message: 'SameSite=None requires secure CSRF cookies',
       })
     }
+
+    if (value.EMAIL_PROVIDER === 'resend' && !value.EMAIL_API_KEY) {
+      context.addIssue({
+        code: 'custom',
+        path: ['EMAIL_API_KEY'],
+        message: 'EMAIL_API_KEY is required when EMAIL_PROVIDER=resend',
+      })
+    }
+
+    if (value.NODE_ENV === 'production' && value.EMAIL_PROVIDER === 'disabled') {
+      context.addIssue({
+        code: 'custom',
+        path: ['EMAIL_PROVIDER'],
+        message: 'A working email provider is required in production',
+      })
+    }
+
+    const cloudinaryValues = [
+      value.CLOUDINARY_CLOUD_NAME,
+      value.CLOUDINARY_API_KEY,
+      value.CLOUDINARY_API_SECRET,
+      value.CLOUDINARY_UPLOAD_PRESET,
+    ]
+    const configuredCloudinaryValues = cloudinaryValues.filter(Boolean).length
+
+    if (configuredCloudinaryValues > 0 && configuredCloudinaryValues !== cloudinaryValues.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CLOUDINARY_CLOUD_NAME'],
+        message: 'Configure all four Cloudinary variables together',
+      })
+    }
+
+    if (value.NODE_ENV === 'production' && configuredCloudinaryValues !== cloudinaryValues.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CLOUDINARY_CLOUD_NAME'],
+        message: 'Cloudinary credentials are required in production for player image uploads',
+      })
+    }
   })
 
 const parsedEnvironment = environmentSchema.safeParse(process.env)
@@ -260,7 +288,7 @@ const parsedEnvironment = environmentSchema.safeParse(process.env)
 if (!parsedEnvironment.success) {
   console.error('Environment validation failed:')
   for (const issue of parsedEnvironment.error.issues) {
-    console.error(`- ${issue.path.join('.')}: ${issue.message}`)
+    console.error('- ' + issue.path.join('.') + ': ' + issue.message)
   }
   process.exit(1)
 }

@@ -72,12 +72,14 @@ accessible.
 
 ## Authentication architecture
 
-- One User model supports one unified player profile.
+- One User model supports one unified player profile, including avatar, banner and selectable accent theme.
+- Authenticated players request a server-signed Cloudinary upload; image bytes are uploaded directly to Cloudinary and only the resulting HTTPS URL is stored in MongoDB.
 - Passwords are hashed with Argon2id.
 - JWTs are signed and verified with issuer, audience, expiration and session version.
 - JWTs are stored only in HttpOnly cookies.
 - `authenticate` fetches the current database user and rejects inactive accounts.
 - `requireRole` performs server-side role authorization.
+- Dashboard routes require authentication and the admin route requires SUPER_ADMIN.
 - A signed double-submit CSRF token protects state-changing requests.
 - Password reset and email verification tokens are random, hashed in MongoDB,
   expiring and single-use.
