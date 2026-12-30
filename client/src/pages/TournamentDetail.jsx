@@ -214,7 +214,7 @@ export default function TournamentDetail() {
             ) : null}
             {isRegistered ? (
               <>
-                {isWaitlisted ? <p className="mt-4 text-sm text-[#FCD34D]">You are on the waitlist and will be promoted if a slot opens.</p> : null}
+                {isWaitlisted ? <p className="mt-4 text-sm text-[#FCD34D]">You are on the waitlist. An administrator can move you into an available slot.</p> : null}
                 <button
                 type="button"
                 onClick={cancelRegistration}

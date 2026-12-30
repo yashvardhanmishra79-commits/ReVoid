@@ -185,6 +185,26 @@ test('public tournament discovery, registration, matches and leaderboard', async
   )
   assert.equal(duplicateResponse.status, 409)
 
+  const publicParticipantsResponse = await fetch(
+    `${baseUrl}/api/v1/tournaments/${tournament._id}/participants`,
+  )
+  assert.equal(publicParticipantsResponse.status, 200)
+  const publicParticipantsBody = await publicParticipantsResponse.json()
+  assert.equal(publicParticipantsBody.participants[0].user.username, 'tournament_player')
+  assert.equal('freeFireUid' in publicParticipantsBody.participants[0].user, false)
+
+  const privateRegistrationsResponse = await fetch(
+    `${baseUrl}/api/v1/tournaments/${tournament._id}/registrations`,
+  )
+  assert.equal(privateRegistrationsResponse.status, 401)
+
+  const adminRegistrationJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
+  const adminRegistrationsResponse = await request(
+    adminRegistrationJar,
+    `${baseUrl}/api/v1/tournaments/${tournament._id}/registrations`,
+  )
+  assert.equal(adminRegistrationsResponse.status, 200)
+
   const match = await Match.create({
     tournament: tournament._id,
     stage: 'Main Stage',
@@ -290,7 +310,7 @@ test('draft and cancelled tournaments are hidden from public APIs', async () => 
   const registrationsResponse = await fetch(
     `${baseUrl}/api/v1/tournaments/${cancelled._id}/registrations`,
   )
-  assert.equal(registrationsResponse.status, 404)
+  assert.equal(registrationsResponse.status, 401)
 
   const matchesResponse = await fetch(`${baseUrl}/api/v1/tournaments/${draft._id}/matches`)
   assert.equal(matchesResponse.status, 404)

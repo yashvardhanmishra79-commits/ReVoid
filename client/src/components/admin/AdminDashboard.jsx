@@ -413,13 +413,9 @@ export function AdminDashboard() {
               onChange={updateForm}
               className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
             />
-            <input
-              name="entryFee"
-              type="number"
-              value={form.entryFee}
-              onChange={updateForm}
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
+            <p className="rounded-xl border border-[#272733] px-4 py-3 text-sm text-[#A1A1AA]">
+              Free entry only. Paid registration is disabled until payment processing is integrated.
+            </p>
             <button
               type="submit"
               disabled={loading}

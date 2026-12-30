@@ -283,14 +283,26 @@ export async function cancelTournamentRegistration(userId, tournamentId) {
     throw new HttpError(404, 'Registration not found')
   }
 
-  registration.status = 'CANCELLED'
-  await registration.save()
-  return serializeRegistration(registration)
+  const updatedRegistration = await TournamentRegistration.findOneAndUpdate(
+    { _id: registration._id, status: registration.status },
+    { $set: { status: 'CANCELLED' } },
+    { returnDocument: 'after', runValidators: true },
+  )
+  if (!updatedRegistration) {
+    throw new HttpError(409, 'Registration status changed; refresh and try again')
+  }
+  if (registration.status === 'REGISTERED') {
+    await Tournament.updateOne(
+      { _id: tournamentId, registeredCount: { $gt: 0 } },
+      { $inc: { registeredCount: -1 } },
+    )
+  }
+  return serializeRegistration(updatedRegistration)
 }
 
 export async function getMyTournaments(userId) {
   const registrations = await TournamentRegistration.find({
-    user: userId,
+    $or: [{ user: userId }, { teamMembers: userId }],
     status: { $ne: 'CANCELLED' },
   })
     .populate('tournament')
@@ -372,19 +384,45 @@ export async function getMyTournamentRegistration(userId, tournamentId) {
 }
 
 export async function updateRegistrationStatus(actorId, registrationId, status) {
-  const registration = await TournamentRegistration.findByIdAndUpdate(
-    registrationId,
-    { status },
-    { returnDocument: 'after', runValidators: true },
-  )
+  const current = await TournamentRegistration.findById(registrationId)
+  if (!current) throw new HttpError(404, 'Registration not found')
+  if (current.status === status) return serializeRegistration(current)
 
-  if (!registration) {
-    throw new HttpError(404, 'Registration not found')
+  let reservedSlot = false
+  if (status === 'REGISTERED' && current.status !== 'REGISTERED') {
+    const tournament = await Tournament.findById(current.tournament).select('maxParticipants')
+    if (!tournament) throw new HttpError(404, 'Tournament not found')
+    const reservation = await Tournament.findOneAndUpdate(
+      { _id: tournament._id, registeredCount: { $lt: tournament.maxParticipants } },
+      { $inc: { registeredCount: 1 } },
+      { returnDocument: 'after' },
+    )
+    if (!reservation) throw new HttpError(409, 'Tournament capacity is full')
+    reservedSlot = true
   }
 
-  await logAction(actorId, 'REGISTRATION_STATUS_UPDATE', 'Registration', registrationId, {
-    status,
-  })
+  const registration = await TournamentRegistration.findOneAndUpdate(
+    { _id: registrationId, status: current.status },
+    { $set: { status } },
+    { returnDocument: 'after', runValidators: true },
+  )
+  if (!registration) {
+    if (reservedSlot) {
+      await Tournament.updateOne(
+        { _id: current.tournament, registeredCount: { $gt: 0 } },
+        { $inc: { registeredCount: -1 } },
+      )
+    }
+    throw new HttpError(409, 'Registration status changed; refresh and try again')
+  }
+
+  if (current.status === 'REGISTERED' && status !== 'REGISTERED') {
+    await Tournament.updateOne(
+      { _id: current.tournament, registeredCount: { $gt: 0 } },
+      { $inc: { registeredCount: -1 } },
+    )
+  }
+  await logAction(actorId, 'REGISTRATION_STATUS_UPDATE', 'Registration', registrationId, { status })
   return serializeRegistration(registration)
 }
 
@@ -502,7 +540,10 @@ export async function getPublicPlayer(username) {
   }
 
   const [registrationCount, matchRows] = await Promise.all([
-    TournamentRegistration.countDocuments({ user: user._id, status: 'REGISTERED' }),
+    TournamentRegistration.countDocuments({
+      $or: [{ user: user._id }, { teamMembers: user._id }],
+      status: 'REGISTERED',
+    }),
     MatchResult.aggregate([
       {
         $lookup: {
@@ -513,7 +554,15 @@ export async function getPublicPlayer(username) {
         },
       },
       { $unwind: '$registration' },
-      { $match: { 'registration.user': user._id } },
+      {
+        $match: {
+          'registration.status': 'REGISTERED',
+          $or: [
+            { 'registration.user': user._id },
+            { 'registration.teamMembers': user._id },
+          ],
+        },
+      },
       {
         $group: {
           _id: null,
@@ -613,16 +662,22 @@ export async function createTournament(actorId, input) {
 }
 
 export async function updateTournament(actorId, tournamentId, input) {
+  const current = await Tournament.findById(tournamentId)
+  if (!current) throw new HttpError(404, 'Tournament not found')
+  if (input.maxParticipants !== undefined) {
+    const registeredCount = await TournamentRegistration.countDocuments({
+      tournament: tournamentId,
+      status: 'REGISTERED',
+    })
+    if (input.maxParticipants < registeredCount) {
+      throw new HttpError(409, 'Capacity cannot be lower than the current registered count')
+    }
+  }
   const tournament = await Tournament.findByIdAndUpdate(
     tournamentId,
     { ...input, ...(input.title ? { slug: input.slug || slugify(input.title) } : {}) },
     { returnDocument: 'after', runValidators: true },
   )
-
-  if (!tournament) {
-    throw new HttpError(404, 'Tournament not found')
-  }
-
   await logAction(actorId, 'TOURNAMENT_UPDATE', 'Tournament', tournament._id.toString())
   return serializeTournament(tournament)
 }
