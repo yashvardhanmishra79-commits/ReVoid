@@ -34,4 +34,7 @@ jobs:
       - run: git diff --check
       - run: npm run lint
       - run: npm test
-      - run: npm run build
+      - name: Build frontend
+        run: npm run build
+        env:
+          VITE_API_URL: https://api.example.com/api/v1
