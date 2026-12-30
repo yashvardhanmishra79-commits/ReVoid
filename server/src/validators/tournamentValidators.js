@@ -1,6 +1,16 @@
 import { z } from 'zod'
+import { isCloudinaryImageUrl } from '../utils/cloudinaryImageUrl.js'
 
 const dateSchema = z.coerce.date()
+
+export const tournamentListQuerySchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    status: z.enum(['UPCOMING', 'REGISTRATION_OPEN', 'ONGOING', 'COMPLETED']).optional(),
+    gameCompatibility: z.enum(['FFI', 'FFM', 'BOTH']).optional(),
+    mode: z.enum(['SOLO', 'DUO', 'SQUAD', 'CLASH_SQUAD']).optional(),
+  })
+  .strict()
 
 const createTournamentBaseSchema = z
   .object({
@@ -24,7 +34,13 @@ const createTournamentBaseSchema = z
     rules: z.string().trim().max(8000).optional(),
     map: z.string().trim().max(100).optional(),
     serverRegion: z.string().trim().max(100).optional(),
-    thumbnail: z.string().trim().url().max(2048).optional(),
+    thumbnail: z
+      .string()
+      .trim()
+      .url()
+      .max(2048)
+      .refine(isCloudinaryImageUrl, 'Thumbnail must be an image hosted by the configured Cloudinary account')
+      .optional(),
   })
   .strict()
 
@@ -80,6 +96,10 @@ export const matchResultsSchema = z
   .object({
     results: z.array(matchResultSchema).min(1).max(100),
   })
+  .refine(
+    ({ results }) => new Set(results.map((result) => result.registrationId)).size === results.length,
+    { path: ['results'], message: 'Each registration can only appear once per match' },
+  )
   .strict()
 
 export const updateRegistrationStatusSchema = z

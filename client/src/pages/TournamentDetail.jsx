@@ -31,6 +31,7 @@ export default function TournamentDetail() {
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -105,6 +106,7 @@ export default function TournamentDetail() {
   async function cancelRegistration() {
     setError('')
     setSuccess('')
+    setCancelling(true)
 
     try {
       await cancelTournamentRegistration(tournament.id)
@@ -113,6 +115,8 @@ export default function TournamentDetail() {
       setParticipants(await getTournamentParticipants(tournament.id))
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to cancel registration'))
+    } finally {
+      setCancelling(false)
     }
   }
 
@@ -219,9 +223,11 @@ export default function TournamentDetail() {
                 <button
                 type="button"
                 onClick={cancelRegistration}
-                className="mt-5 min-h-11 rounded-xl border border-[#FCA5A5]/40 px-5 py-3 text-sm font-semibold text-[#FCA5A5]"
+                disabled={cancelling}
+                aria-busy={cancelling}
+                className="mt-5 min-h-11 rounded-xl border border-[#FCA5A5]/40 px-5 py-3 text-sm font-semibold text-[#FCA5A5] disabled:cursor-wait disabled:opacity-60"
               >
-                Cancel registration
+                {cancelling ? 'Cancelling…' : 'Cancel registration'}
                 </button>
               </>
             ) : (

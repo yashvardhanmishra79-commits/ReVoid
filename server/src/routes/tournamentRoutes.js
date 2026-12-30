@@ -23,7 +23,7 @@ import {
 import { authenticate, authenticateOptional } from '../middleware/authenticate.js'
 import { requireCsrf } from '../middleware/requireCsrf.js'
 import { requireRole } from '../middleware/requireRole.js'
-import { validateRequest } from '../middleware/validateRequest.js'
+import { validateQuery, validateRequest } from '../middleware/validateRequest.js'
 import {
   createMatchSchema,
   createTournamentSchema,
@@ -32,11 +32,12 @@ import {
   updateMatchSchema,
   updateTournamentSchema,
   updateRegistrationStatusSchema,
+  tournamentListQuerySchema,
 } from '../validators/tournamentValidators.js'
 
 const router = Router()
 
-router.get('/', list)
+router.get('/', validateQuery(tournamentListQuerySchema), list)
 router.get('/player/:username', publicPlayer)
 router.get('/dashboard/me', authenticate, dashboard)
 router.get('/my-tournaments', authenticate, myTournaments)

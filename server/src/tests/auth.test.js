@@ -14,6 +14,11 @@ process.env.CSRF_COOKIE_SECURE = 'false'
 process.env.AUTH_COOKIE_SAME_SITE = 'lax'
 process.env.CSRF_COOKIE_SAME_SITE = 'lax'
 process.env.REQUIRE_EMAIL_VERIFICATION = 'true'
+process.env.CLOUDINARY_CLOUD_NAME = 'revoidtest'
+process.env.CLOUDINARY_API_KEY = '123456789'
+process.env.CLOUDINARY_API_SECRET = 'cloudinary-test-secret'
+process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET = 'avatar_signed'
+process.env.CLOUDINARY_BANNER_UPLOAD_PRESET = 'banner_signed'
 
 const { default: app } = await import('../app.js')
 const { default: User } = await import('../models/User.js')
@@ -416,7 +421,7 @@ test('profile update validates UID and prevents protected field changes', async 
       displayName: 'Updated Player',
       ign: 'UpdatedIGN',
       freeFireUid: '123456789012',
-      avatar: 'https://example.com/avatar.png',
+      avatar: 'https://res.cloudinary.com/revoidtest/image/upload/avatar.webp',
       bio: 'Competitive player',
     },
     csrfToken,

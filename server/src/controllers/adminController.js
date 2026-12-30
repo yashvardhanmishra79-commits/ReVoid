@@ -21,7 +21,7 @@ export async function overview(_req, res) {
 }
 
 export async function users(req, res) {
-  const data = await listUsers(req.query)
+  const data = await listUsers(req.validatedQuery)
   res.status(200).json({ success: true, users: data })
 }
 

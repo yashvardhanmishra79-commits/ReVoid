@@ -510,38 +510,53 @@ export function AdminDashboard() {
         <div className="grid gap-6 lg:grid-cols-2">
           <form onSubmit={submitMatch} className="card-border space-y-4 rounded-2xl p-5 sm:p-6">
             <h2 className="text-xl font-semibold">Create match</h2>
-            <input
-              value={matchForm.tournamentId}
-              onChange={(event) =>
-                setMatchForm((current) => ({ ...current, tournamentId: event.target.value }))
-              }
-              placeholder="Tournament ID"
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
-            <input
-              value={matchForm.stage}
-              onChange={(event) =>
-                setMatchForm((current) => ({ ...current, stage: event.target.value }))
-              }
-              placeholder="Stage"
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
-            <input
-              type="number"
-              value={matchForm.matchNumber}
-              onChange={(event) =>
-                setMatchForm((current) => ({ ...current, matchNumber: event.target.value }))
-              }
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
-            <input
-              type="datetime-local"
-              value={matchForm.scheduledAt}
-              onChange={(event) =>
-                setMatchForm((current) => ({ ...current, scheduledAt: event.target.value }))
-              }
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
+            <label className="block text-sm text-[#A1A1AA]">
+              Tournament ID
+              <input
+                value={matchForm.tournamentId}
+                onChange={(event) =>
+                  setMatchForm((current) => ({ ...current, tournamentId: event.target.value }))
+                }
+                required
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+              />
+            </label>
+            <label className="block text-sm text-[#A1A1AA]">
+              Stage
+              <input
+                value={matchForm.stage}
+                onChange={(event) =>
+                  setMatchForm((current) => ({ ...current, stage: event.target.value }))
+                }
+                required
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+              />
+            </label>
+            <label className="block text-sm text-[#A1A1AA]">
+              Match number
+              <input
+                type="number"
+                min="1"
+                value={matchForm.matchNumber}
+                onChange={(event) =>
+                  setMatchForm((current) => ({ ...current, matchNumber: event.target.value }))
+                }
+                required
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+              />
+            </label>
+            <label className="block text-sm text-[#A1A1AA]">
+              Scheduled at
+              <input
+                type="datetime-local"
+                value={matchForm.scheduledAt}
+                onChange={(event) =>
+                  setMatchForm((current) => ({ ...current, scheduledAt: event.target.value }))
+                }
+                required
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+              />
+            </label>
             <button
               type="submit"
               className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white"
@@ -551,49 +566,43 @@ export function AdminDashboard() {
           </form>
           <form onSubmit={submitResult} className="card-border space-y-4 rounded-2xl p-5 sm:p-6">
             <h2 className="text-xl font-semibold">Save match result</h2>
-            <input
-              value={resultForm.matchId}
-              onChange={(event) =>
-                setResultForm((current) => ({ ...current, matchId: event.target.value }))
-              }
-              placeholder="Match ID"
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
-            <input
-              value={resultForm.registrationId}
-              onChange={(event) =>
-                setResultForm((current) => ({ ...current, registrationId: event.target.value }))
-              }
-              placeholder="Registration ID"
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
-            <input
-              type="number"
-              value={resultForm.placement}
-              onChange={(event) =>
-                setResultForm((current) => ({ ...current, placement: event.target.value }))
-              }
-              placeholder="Placement"
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
-            <input
-              type="number"
-              value={resultForm.kills}
-              onChange={(event) =>
-                setResultForm((current) => ({ ...current, kills: event.target.value }))
-              }
-              placeholder="Kills"
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
-            <input
-              type="number"
-              value={resultForm.points}
-              onChange={(event) =>
-                setResultForm((current) => ({ ...current, points: event.target.value }))
-              }
-              placeholder="Points"
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
+            <label className="block text-sm text-[#A1A1AA]">
+              Match ID
+              <input
+                value={resultForm.matchId}
+                onChange={(event) =>
+                  setResultForm((current) => ({ ...current, matchId: event.target.value }))
+                }
+                required
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+              />
+            </label>
+            <label className="block text-sm text-[#A1A1AA]">
+              Registration ID
+              <input
+                value={resultForm.registrationId}
+                onChange={(event) =>
+                  setResultForm((current) => ({ ...current, registrationId: event.target.value }))
+                }
+                required
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+              />
+            </label>
+            {['placement', 'kills', 'points'].map((field) => (
+              <label key={field} className="block text-sm capitalize text-[#A1A1AA]">
+                {field}
+                <input
+                  type="number"
+                  min={field === 'placement' ? 1 : 0}
+                  value={resultForm[field]}
+                  onChange={(event) =>
+                    setResultForm((current) => ({ ...current, [field]: event.target.value }))
+                  }
+                  required
+                  className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+                />
+              </label>
+            ))}
             <button
               type="submit"
               className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white"

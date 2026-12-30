@@ -42,8 +42,16 @@ test('player profile restricts accent themes and requires HTTPS image URLs', () 
   })
   const invalidTheme = updateProfileSchema.safeParse({ profileTheme: 'neon-green' })
   const insecureAvatar = updateProfileSchema.safeParse({ avatar: 'http://example.com/avatar.png' })
+  const foreignCloudAvatar = updateProfileSchema.safeParse({
+    avatar: 'https://res.cloudinary.com/anothercloud/image/upload/avatar.webp',
+  })
+  const foreignHostAvatar = updateProfileSchema.safeParse({
+    avatar: 'https://images.example.com/revoidtest/image/upload/avatar.webp',
+  })
 
   assert.equal(valid.success, true)
   assert.equal(invalidTheme.success, false)
   assert.equal(insecureAvatar.success, false)
+  assert.equal(foreignCloudAvatar.success, false)
+  assert.equal(foreignHostAvatar.success, false)
 })

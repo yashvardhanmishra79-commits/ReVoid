@@ -21,7 +21,7 @@ import {
 } from '../services/tournamentService.js'
 
 export async function list(req, res) {
-  const tournaments = await listTournaments(req.query)
+  const tournaments = await listTournaments(req.validatedQuery)
   res.status(200).json({ success: true, tournaments })
 }
 

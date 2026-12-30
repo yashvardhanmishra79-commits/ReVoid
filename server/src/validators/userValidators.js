@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isCloudinaryImageUrl } from '../utils/cloudinaryImageUrl.js'
 
 const nullableText = (maximum, message) =>
   z.preprocess(
@@ -14,14 +15,7 @@ const secureImageUrl = (field) =>
       .trim()
       .url(field + ' must be a valid URL')
       .max(2048)
-      .refine((value) => {
-        if (!value) return true
-        try {
-          return new URL(value).protocol === 'https:'
-        } catch {
-          return false
-        }
-      }, field + ' must use HTTPS')
+      .refine(isCloudinaryImageUrl, field + ' must be an image hosted by the configured Cloudinary account')
       .nullable()
       .optional(),
   )

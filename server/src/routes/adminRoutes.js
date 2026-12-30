@@ -10,14 +10,15 @@ import {
 import { authenticate } from '../middleware/authenticate.js'
 import { requireRole } from '../middleware/requireRole.js'
 import { requireCsrf } from '../middleware/requireCsrf.js'
-import { validateRequest } from '../middleware/validateRequest.js'
+import { validateQuery, validateRequest } from '../middleware/validateRequest.js'
+import { listUsersQuerySchema } from '../validators/adminValidators.js'
 import { updateUserRoleSchema, updateUserStatusSchema } from '../validators/tournamentValidators.js'
 
 const router = Router()
 
 router.get('/me', authenticate, requireRole('SUPER_ADMIN'), getAdminSession)
 router.get('/overview', authenticate, requireRole('SUPER_ADMIN'), overview)
-router.get('/users', authenticate, requireRole('SUPER_ADMIN'), users)
+router.get('/users', authenticate, requireRole('SUPER_ADMIN'), validateQuery(listUsersQuerySchema), users)
 router.patch(
   '/users/:id/role',
   authenticate,

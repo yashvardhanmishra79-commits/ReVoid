@@ -224,10 +224,9 @@ export async function registerForTournament(userId, tournamentId, input) {
       status: 'REGISTRATION_OPEN',
       registrationEndsAt: { $gt: new Date() },
       entryFee: 0,
-      $or: [
-        { registeredCount: { $lt: tournament.maxParticipants } },
-        { registeredCount: { $exists: false } },
-      ],
+      $expr: {
+        $lt: [{ $ifNull: ['$registeredCount', 0] }, '$maxParticipants'],
+      },
     },
     { $inc: { registeredCount: 1 } },
     { returnDocument: 'after' },
@@ -235,14 +234,26 @@ export async function registerForTournament(userId, tournamentId, input) {
 
   if (reservedTournament) {
     reserved = true
+  } else {
+    const latestTournament = await Tournament.findById(tournament._id).select(
+      'status registrationEndsAt entryFee',
+    )
+    if (!latestTournament) throw new HttpError(404, 'Tournament not found')
+    if (
+      latestTournament.status !== 'REGISTRATION_OPEN' ||
+      latestTournament.registrationEndsAt <= new Date() ||
+      latestTournament.entryFee > 0
+    ) {
+      throw new HttpError(409, 'Tournament registration is closed')
+    }
   }
 
   const status = reserved ? 'REGISTERED' : 'WAITLISTED'
 
   try {
     const registration = existing
-      ? await TournamentRegistration.findByIdAndUpdate(
-          existing._id,
+      ? await TournamentRegistration.findOneAndUpdate(
+          { _id: existing._id, status: 'CANCELLED' },
           {
             teamName: input.teamName,
             teamMembers: teamMemberIds,
@@ -257,6 +268,10 @@ export async function registerForTournament(userId, tournamentId, input) {
           teamMembers: teamMemberIds,
           status,
         })
+
+    if (!registration) {
+      throw new HttpError(409, 'Registration status changed; refresh and try again')
+    }
 
     return serializeRegistration(registration)
   } catch (error) {
@@ -391,10 +406,15 @@ export async function updateRegistrationStatus(actorId, registrationId, status) 
 
   let reservedSlot = false
   if (status === 'REGISTERED' && current.status !== 'REGISTERED') {
-    const tournament = await Tournament.findById(current.tournament).select('maxParticipants')
+    const tournament = await Tournament.findById(current.tournament).select('_id')
     if (!tournament) throw new HttpError(404, 'Tournament not found')
     const reservation = await Tournament.findOneAndUpdate(
-      { _id: tournament._id, registeredCount: { $lt: tournament.maxParticipants } },
+      {
+        _id: tournament._id,
+        $expr: {
+          $lt: [{ $ifNull: ['$registeredCount', 0] }, '$maxParticipants'],
+        },
+      },
       { $inc: { registeredCount: 1 } },
       { returnDocument: 'after' },
     )
@@ -473,16 +493,19 @@ export async function getTournamentLeaderboard(tournamentId) {
 
   const registrations = await TournamentRegistration.find({
     _id: { $in: rows.map((row) => row._id) },
+    status: 'REGISTERED',
   }).populate('user', 'username displayName avatar')
 
   const registrationMap = new Map(
     registrations.map((registration) => [registration._id.toString(), registration]),
   )
 
-  return rows.map((row, index) => {
+  const standings = []
+  for (const row of rows) {
     const registration = registrationMap.get(row._id.toString())
-    return {
-      rank: index + 1,
+    if (!registration) continue
+    standings.push({
+      rank: standings.length + 1,
       registrationId: row._id.toString(),
       teamName: registration?.teamName ?? null,
       username: registration?.user?.username ?? 'Unknown player',
@@ -492,8 +515,9 @@ export async function getTournamentLeaderboard(tournamentId) {
       kills: row.kills,
       matches: row.matches,
       bestPlacement: row.bestPlacement,
-    }
-  })
+    })
+  }
+  return standings
 }
 
 export async function getGlobalLeaderboard() {
@@ -513,15 +537,18 @@ export async function getGlobalLeaderboard() {
 
   const registrations = await TournamentRegistration.find({
     _id: { $in: rows.map((row) => row._id) },
+    status: 'REGISTERED',
   }).populate('user', 'username displayName avatar')
   const registrationMap = new Map(
     registrations.map((registration) => [registration._id.toString(), registration]),
   )
 
-  return rows.map((row, index) => {
+  const standings = []
+  for (const row of rows) {
     const registration = registrationMap.get(row._id.toString())
-    return {
-      rank: index + 1,
+    if (!registration) continue
+    standings.push({
+      rank: standings.length + 1,
       username: registration?.user?.username ?? 'Unknown player',
       displayName: registration?.user?.displayName ?? 'Unknown player',
       avatar: registration?.user?.avatar ?? null,
@@ -529,8 +556,9 @@ export async function getGlobalLeaderboard() {
       kills: row.kills,
       matches: row.matches,
       bestPlacement: row.bestPlacement,
-    }
-  })
+    })
+  }
+  return standings
 }
 
 export async function getPublicPlayer(username) {
@@ -668,6 +696,13 @@ export async function createTournament(actorId, input) {
 export async function updateTournament(actorId, tournamentId, input) {
   const current = await Tournament.findById(tournamentId)
   if (!current) throw new HttpError(404, 'Tournament not found')
+
+  const startAt = input.startAt ?? current.startAt
+  const registrationEndsAt = input.registrationEndsAt ?? current.registrationEndsAt
+  if (registrationEndsAt > startAt) {
+    throw new HttpError(400, 'Registration end must be before tournament start')
+  }
+
   if (input.maxParticipants !== undefined) {
     const registeredCount = await TournamentRegistration.countDocuments({
       tournament: tournamentId,
@@ -677,11 +712,23 @@ export async function updateTournament(actorId, tournamentId, input) {
       throw new HttpError(409, 'Capacity cannot be lower than the current registered count')
     }
   }
-  const tournament = await Tournament.findByIdAndUpdate(
-    tournamentId,
+  const tournament = await Tournament.findOneAndUpdate(
+    {
+      _id: tournamentId,
+      ...(input.maxParticipants === undefined
+        ? {}
+        : {
+            $expr: {
+              $lte: [{ $ifNull: ['$registeredCount', 0] }, input.maxParticipants],
+            },
+          }),
+    },
     { ...input, ...(input.title ? { slug: input.slug || slugify(input.title) } : {}) },
     { returnDocument: 'after', runValidators: true },
   )
+  if (!tournament) {
+    throw new HttpError(409, 'Capacity changed; refresh and try again')
+  }
   await logAction(actorId, 'TOURNAMENT_UPDATE', 'Tournament', tournament._id.toString())
   return serializeTournament(tournament)
 }
@@ -746,10 +793,11 @@ export async function saveMatchResults(actorId, matchId, results) {
   const registrations = await TournamentRegistration.find({
     _id: { $in: registrationIds },
     tournament: match.tournament,
+    status: 'REGISTERED',
   }).select('_id')
 
   if (registrations.length !== registrationIds.length) {
-    throw new HttpError(400, 'One or more registrations do not belong to this tournament')
+    throw new HttpError(400, 'Results can only be saved for registered players in this tournament')
   }
 
   const operations = results.map((result) =>
@@ -785,9 +833,10 @@ export async function listUsers({ search, role, isActive } = {}) {
   const query = {}
 
   if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     query.$or = [
-      { username: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
+      { username: { $regex: escapedSearch, $options: 'i' } },
+      { email: { $regex: escapedSearch, $options: 'i' } },
     ]
   }
 

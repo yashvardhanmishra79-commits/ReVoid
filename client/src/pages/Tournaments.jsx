@@ -41,10 +41,11 @@ export default function Tournaments() {
       }
     }
 
-    void load()
+    const timer = setTimeout(() => void load(), search ? 250 : 0)
 
     return () => {
       active = false
+      clearTimeout(timer)
     }
   }, [search, gameCompatibility, mode, status])
 
