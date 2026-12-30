@@ -29,7 +29,9 @@ async function deliverEmail({ email, subject, heading, message, actionUrl, actio
     '<p style="color:#a78bfa;font-weight:700;letter-spacing:2px">REVOID</p>',
     '<h1 style="font-size:24px">' + escapeHtml(heading) + '</h1>',
     '<p style="color:#c4c4ce;line-height:1.6">' + escapeHtml(message) + '</p>',
-    '<p style="margin:28px 0"><a href="' + safeUrl + '" style="background:#8b5cf6;color:#fff;padding:13px 20px;border-radius:9px;text-decoration:none;font-weight:700">' +
+    '<p style="margin:28px 0"><a href="' +
+      safeUrl +
+      '" style="background:#8b5cf6;color:#fff;padding:13px 20px;border-radius:9px;text-decoration:none;font-weight:700">' +
       escapeHtml(actionLabel) +
       '</a></p>',
     '<p style="color:#a1a1aa;font-size:12px">If you did not request this, you can ignore this email.</p>',

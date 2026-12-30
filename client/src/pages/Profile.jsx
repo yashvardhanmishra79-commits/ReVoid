@@ -33,13 +33,8 @@ function ImagePreview({ src, label, fallback }) {
 }
 
 export default function Profile() {
-  const {
-    user,
-    updateProfile,
-    uploadProfileImage,
-    changePassword,
-    requestEmailVerification,
-  } = useAuth()
+  const { user, updateProfile, uploadProfileImage, changePassword, requestEmailVerification } =
+    useAuth()
   const [profile, setProfile] = useState(() => ({
     displayName: user?.displayName ?? '',
     ign: user?.ign ?? '',
@@ -208,28 +203,45 @@ export default function Profile() {
               <div className="absolute inset-0 bg-gradient-to-t from-[#09090D]/70 to-transparent" />
             </div>
             <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
-              <div className={`-mt-14 h-24 w-24 shrink-0 overflow-hidden rounded-2xl border-4 border-[#111018] bg-[#171321] sm:-mt-16 sm:h-28 sm:w-28 ${activeTheme.frame}`}>
+              <div
+                className={
+                  '-mt-14 h-24 w-24 shrink-0 overflow-hidden rounded-2xl border-4 border-[#111018] bg-[#171321] sm:-mt-16 sm:h-28 sm:w-28 ' +
+                  activeTheme.frame
+                }
+              >
                 <ImagePreview
                   src={profile.avatar}
                   label="Profile picture"
-                  fallback={(profile.displayName || user?.username || 'P').slice(0, 1).toUpperCase()}
+                  fallback={(profile.displayName || user?.username || 'P')
+                    .slice(0, 1)
+                    .toUpperCase()}
                 />
               </div>
               <div className="min-w-0 pb-1">
-                <p className={`truncate text-lg font-semibold ${activeTheme.text}`}>
+                <p className={'truncate text-lg font-semibold ' + activeTheme.text}>
                   {profile.displayName || user?.username}
                 </p>
                 <p className="text-sm text-[#A1A1AA]">@{user?.username}</p>
               </div>
             </div>
-            {profileError ? <div className="px-5 pb-4"><FormAlert>{profileError}</FormAlert></div> : null}
-            {success ? <div className="px-5 pb-4"><FormAlert type="success">{success}</FormAlert></div> : null}
+            {profileError ? (
+              <div className="px-5 pb-4">
+                <FormAlert>{profileError}</FormAlert>
+              </div>
+            ) : null}
+            {success ? (
+              <div className="px-5 pb-4">
+                <FormAlert type="success">{success}</FormAlert>
+              </div>
+            ) : null}
             <div className="grid gap-4 border-t border-[#272733] p-5 sm:grid-cols-2">
               <div>
                 <label htmlFor="avatar-upload" className="text-sm font-medium text-[#F5F3FF]">
                   Profile picture
                 </label>
-                <p className="mt-1 text-xs text-[#A1A1AA]">Square crop, JPG/PNG/WebP, up to 5 MB.</p>
+                <p className="mt-1 text-xs text-[#A1A1AA]">
+                  Square crop, JPG/PNG/WebP, up to 5 MB.
+                </p>
                 <input
                   id="avatar-upload"
                   type="file"
@@ -238,13 +250,17 @@ export default function Profile() {
                   disabled={uploading.avatar}
                   className="mt-3 block w-full text-xs text-[#A1A1AA] file:mr-3 file:rounded-lg file:border-0 file:bg-[#8B5CF6]/15 file:px-3 file:py-2 file:font-semibold file:text-[#C4B5FD] disabled:opacity-60"
                 />
-                {uploading.avatar ? <p className="mt-2 text-xs text-[#C4B5FD]">Uploading picture…</p> : null}
+                {uploading.avatar ? (
+                  <p className="mt-2 text-xs text-[#C4B5FD]">Uploading picture…</p>
+                ) : null}
               </div>
               <div>
                 <label htmlFor="banner-upload" className="text-sm font-medium text-[#F5F3FF]">
                   Profile banner
                 </label>
-                <p className="mt-1 text-xs text-[#A1A1AA]">Wide cover image, JPG/PNG/WebP, up to 5 MB.</p>
+                <p className="mt-1 text-xs text-[#A1A1AA]">
+                  Wide cover image, JPG/PNG/WebP, up to 5 MB.
+                </p>
                 <input
                   id="banner-upload"
                   type="file"
@@ -253,7 +269,9 @@ export default function Profile() {
                   disabled={uploading.banner}
                   className="mt-3 block w-full text-xs text-[#A1A1AA] file:mr-3 file:rounded-lg file:border-0 file:bg-[#8B5CF6]/15 file:px-3 file:py-2 file:font-semibold file:text-[#C4B5FD] disabled:opacity-60"
                 />
-                {uploading.banner ? <p className="mt-2 text-xs text-[#C4B5FD]">Uploading banner…</p> : null}
+                {uploading.banner ? (
+                  <p className="mt-2 text-xs text-[#C4B5FD]">Uploading banner…</p>
+                ) : null}
               </div>
             </div>
           </section>
@@ -402,7 +420,10 @@ export default function Profile() {
           <div className="card-border rounded-2xl p-5 sm:p-6">
             <h2 className="text-base font-semibold text-[#F5F3FF]">Email verification</h2>
             <p className="mt-2 text-sm text-[#A1A1AA]">
-              Status: <span className="font-medium text-[#F5F3FF]">{user?.isEmailVerified ? 'Verified' : 'Not verified'}</span>
+              Status:{' '}
+              <span className="font-medium text-[#F5F3FF]">
+                {user?.isEmailVerified ? 'Verified' : 'Not verified'}
+              </span>
             </p>
             {!user?.isEmailVerified ? (
               <button

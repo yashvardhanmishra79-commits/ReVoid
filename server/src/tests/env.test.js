@@ -26,6 +26,9 @@ const baseEnvironment = {
   EMAIL_PROVIDER: 'resend',
   EMAIL_API_KEY: 're_test_key',
   EMAIL_FROM: 'noreply@example.com',
+  EMAIL_API_URL: 'https://api.resend.com/emails',
+  PASSWORD_RESET_URL: 'https://app.example.com/reset-password',
+  EMAIL_VERIFICATION_URL: 'https://app.example.com/verify-email',
   CLOUDINARY_CLOUD_NAME: 'revoid',
   CLOUDINARY_API_KEY: '123456789',
   CLOUDINARY_API_SECRET: 'cloudinary-test-secret',
@@ -81,6 +84,24 @@ test('production requires a real email provider and complete image storage crede
     ...baseEnvironment,
     EMAIL_PROVIDER: 'disabled',
     CLOUDINARY_API_SECRET: '',
+  })
+
+  assert.equal(result.success, false)
+})
+
+test('production rejects insecure email and frontend URLs', () => {
+  const result = environmentSchema.safeParse({
+    ...baseEnvironment,
+    PASSWORD_RESET_URL: 'http://app.example.com/reset-password',
+  })
+
+  assert.equal(result.success, false)
+})
+
+test('production requires a sender domain instead of a local placeholder', () => {
+  const result = environmentSchema.safeParse({
+    ...baseEnvironment,
+    EMAIL_FROM: 'noreply@revoid.local',
   })
 
   assert.equal(result.success, false)

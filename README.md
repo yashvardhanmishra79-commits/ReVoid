@@ -283,8 +283,8 @@ Cloudinary image uploads, email delivery, cookie topology, health checks and
 release checklist. GitHub Actions runs formatting, lint, tests and the production
 frontend build on pushes and pull requests.
 
-Production startup requires secure cookies, Resend credentials and Cloudinary
-credentials. The API cannot be deployed to production until those external
+Production startup requires secure cookies, Resend credentials, Cloudinary
+credentials and separate signed avatar/banner upload presets. The API cannot be deployed to production until those external
 service credentials and domain settings are supplied.
 
 ## Development roadmap

@@ -20,30 +20,30 @@ administrator account for the application.
 
 Set these variables in the API host's secret/environment settings:
 
-| Variable | Production value |
-| --- | --- |
-| NODE_ENV | production |
-| PORT | supplied by the hosting platform |
-| MONGO_URI | managed MongoDB connection URI |
-| CLIENT_URL | exact HTTPS frontend origin, no path |
-| TRUST_PROXY | false unless the provider proxy topology is verified |
-| JWT_SECRET | unique random secret, at least 32 characters |
-| CSRF_SECRET | different unique random secret, at least 32 characters |
-| AUTH_COOKIE_SECURE | true |
-| CSRF_COOKIE_SECURE | true |
-| AUTH_COOKIE_SAME_SITE | lax for same-site deployments; none only when cross-site cookies are required |
-| CSRF_COOKIE_SAME_SITE | match the auth-cookie SameSite strategy |
-| EMAIL_PROVIDER | resend |
-| EMAIL_API_KEY | Resend API key stored as a secret |
-| EMAIL_FROM | sender address on a domain verified with Resend |
-| EMAIL_API_URL | https://api.resend.com/emails unless using an approved compatible endpoint |
-| PASSWORD_RESET_URL | https://your-frontend-domain/reset-password |
-| EMAIL_VERIFICATION_URL | https://your-frontend-domain/verify-email |
-| CLOUDINARY_CLOUD_NAME | Cloudinary cloud name |
-| CLOUDINARY_API_KEY | Cloudinary API key |
-| CLOUDINARY_API_SECRET | Cloudinary API secret stored as a secret |
-| CLOUDINARY_AVATAR_UPLOAD_PRESET | Signed avatar preset with image-only formats and 5 MB limit |
-| CLOUDINARY_BANNER_UPLOAD_PRESET | Signed banner preset with image-only formats and 5 MB limit |
+| Variable                        | Production value                                                              |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| NODE_ENV                        | production                                                                    |
+| PORT                            | supplied by the hosting platform                                              |
+| MONGO_URI                       | managed MongoDB connection URI                                                |
+| CLIENT_URL                      | exact HTTPS frontend origin, no path                                          |
+| TRUST_PROXY                     | false unless the provider proxy topology is verified                          |
+| JWT_SECRET                      | unique random secret, at least 32 characters                                  |
+| CSRF_SECRET                     | different unique random secret, at least 32 characters                        |
+| AUTH_COOKIE_SECURE              | true                                                                          |
+| CSRF_COOKIE_SECURE              | true                                                                          |
+| AUTH_COOKIE_SAME_SITE            | lax for same-site deployments; none only when cross-site cookies are required |
+| CSRF_COOKIE_SAME_SITE            | match the auth-cookie SameSite strategy                                       |
+| EMAIL_PROVIDER                  | resend                                                                        |
+| EMAIL_API_KEY                   | Resend API key stored as a secret                                             |
+| EMAIL_FROM                      | sender address on a domain verified with Resend                               |
+| EMAIL_API_URL                   | https://api.resend.com/emails unless using an approved compatible endpoint    |
+| PASSWORD_RESET_URL              | https://your-frontend-domain/reset-password                                   |
+| EMAIL_VERIFICATION_URL          | https://your-frontend-domain/verify-email                                     |
+| CLOUDINARY_CLOUD_NAME           | Cloudinary cloud name                                                         |
+| CLOUDINARY_API_KEY              | Cloudinary API key                                                            |
+| CLOUDINARY_API_SECRET           | Cloudinary API secret stored as a secret                                      |
+| CLOUDINARY_AVATAR_UPLOAD_PRESET | Signed avatar preset with image-only formats and 5 MB limit                   |
+| CLOUDINARY_BANNER_UPLOAD_PRESET | Signed banner preset with image-only formats and 5 MB limit                   |
 
 Generate independent application secrets with a cryptographically secure secret
 generator, for example openssl rand -base64 48. Never reuse the same value for
@@ -84,11 +84,12 @@ The API signs upload parameters for the authenticated player. The browser upload
 directly to Cloudinary; the Cloudinary API secret never leaves the server.
 
 Create two signed Cloudinary upload presets and set CLOUDINARY_AVATAR_UPLOAD_PRESET and CLOUDINARY_BANNER_UPLOAD_PRESET. Configure both presets so they:
-- accepts only JPG, PNG and WebP images;
-- enforces a 5 MB maximum file size;
-- disallows arbitrary file types and raw uploads;
-- keeps uploads in the revoid/profiles folder;
-- does not permit unsigned uploads.
+
+- accept only JPG, PNG and WebP images;
+- enforce a 5 MB maximum file size;
+- disallow arbitrary file types and raw uploads;
+- keep uploads in the revoid/profiles folder;
+- do not permit unsigned uploads.
 
 The application requests signed uploads for a per-player avatar or banner public
 ID. Each preset applies its approved transformation. Configure Cloudinary account
@@ -122,6 +123,7 @@ Configure the API host's health check to use:
 - Readiness: /api/v1/ready
 
 Before launch:
+
 1. Confirm GitHub Actions CI is green.
 2. Confirm the frontend production build succeeds.
 3. Confirm API startup validates all production environment variables.

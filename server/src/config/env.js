@@ -183,8 +183,14 @@ export const environmentSchema = z
     EMAIL_VERIFICATION_URL: urlSchema.default('http://localhost:5173/verify-email'),
     PASSWORD_RESET_TOKEN_TTL_MS: z.coerce.number().int().positive().default(3_600_000),
     EMAIL_VERIFICATION_TOKEN_TTL_MS: z.coerce.number().int().positive().default(86_400_000),
-    CLOUDINARY_CLOUD_NAME: z
-      .preprocess((value) => (value === '' ? undefined : value), z.string().trim().regex(/^[a-z0-9-]+$/i).optional()),
+    CLOUDINARY_CLOUD_NAME: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9-]+$/i)
+        .optional(),
+    ),
     CLOUDINARY_API_KEY: optionalText,
     CLOUDINARY_API_SECRET: optionalText,
     CLOUDINARY_AVATAR_UPLOAD_PRESET: optionalText,
@@ -257,6 +263,33 @@ export const environmentSchema = z
         path: ['EMAIL_PROVIDER'],
         message: 'A working email provider is required in production',
       })
+    }
+
+    if (value.NODE_ENV === 'production') {
+      const productionUrls = [
+        ['CLIENT_URL', value.CLIENT_URL],
+        ['EMAIL_API_URL', value.EMAIL_API_URL],
+        ['PASSWORD_RESET_URL', value.PASSWORD_RESET_URL],
+        ['EMAIL_VERIFICATION_URL', value.EMAIL_VERIFICATION_URL],
+      ]
+
+      for (const [field, url] of productionUrls) {
+        if (new URL(url).protocol !== 'https:') {
+          context.addIssue({
+            code: 'custom',
+            path: [field],
+            message: field + ' must use HTTPS in production',
+          })
+        }
+      }
+
+      if (value.EMAIL_FROM.endsWith('.local')) {
+        context.addIssue({
+          code: 'custom',
+          path: ['EMAIL_FROM'],
+          message: 'EMAIL_FROM must use a sender domain verified with the email provider',
+        })
+      }
     }
 
     const cloudinaryValues = [

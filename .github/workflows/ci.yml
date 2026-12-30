@@ -36,28 +36,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Format changed files for validation
-        run: >-
-          npx prettier --write
-          client/src/pages/Profile.jsx
-          docs/DEPLOYMENT.md
-          server/src/config/env.js
-          server/src/routes/userRoutes.js
-          server/src/services/emailService.js
-          server/src/tests/auth.test.js
-
-      - name: Upload formatted files for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: revoid-prettier-output
-          path: |
-            client/src/pages/Profile.jsx
-            docs/DEPLOYMENT.md
-            server/src/config/env.js
-            server/src/routes/userRoutes.js
-            server/src/services/emailService.js
-            server/src/tests/auth.test.js
-
       - name: Check formatting
         run: npm run format:check
 

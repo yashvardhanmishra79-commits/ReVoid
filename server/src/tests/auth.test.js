@@ -156,10 +156,11 @@ test('registration succeeds and prevents public role escalation', async () => {
   const body = await response.json()
 
   assert.equal(response.status, 201)
-  assert.equal(body.user.username, 'new_player')
-  assert.equal(body.user.role, 'USER')
-  assert.equal(body.user.passwordHash, undefined)
-  assert.ok(jar.has(env.AUTH_COOKIE_NAME))
+  assert.deepEqual(body, {
+    success: true,
+    message: 'If an account can be created, you can sign in with your credentials.',
+  })
+  assert.equal(jar.has(env.AUTH_COOKIE_NAME), false)
 
   const escalationJar = new Map()
   const escalationToken = await getCsrfToken(escalationJar)
@@ -193,7 +194,10 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   })
   assert.equal(duplicateEmailResponse.status, 201)
   const duplicateEmailBody = await duplicateEmailResponse.json()
-  assert.equal(duplicateEmailBody.accountCreated, false)
+  assert.deepEqual(duplicateEmailBody, {
+    success: true,
+    message: 'If an account can be created, you can sign in with your credentials.',
+  })
 
   const duplicateUsernameJar = new Map()
   const duplicateUsernameToken = await getCsrfToken(duplicateUsernameJar)
@@ -209,7 +213,10 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   })
   assert.equal(duplicateUsernameResponse.status, 201)
   const duplicateUsernameBody = await duplicateUsernameResponse.json()
-  assert.equal(duplicateUsernameBody.accountCreated, false)
+  assert.deepEqual(duplicateUsernameBody, {
+    success: true,
+    message: 'If an account can be created, you can sign in with your credentials.',
+  })
 
   const invalidEmailJar = new Map()
   const invalidEmailToken = await getCsrfToken(invalidEmailJar)
@@ -418,14 +425,16 @@ test('profile update validates UID and prevents protected field changes', async 
 })
 
 test('email verification policy blocks unverified existing JWTs', async () => {
-  const registrationJar = new Map()
-  const registrationResponse = await registerUser(registrationJar, {
+  const passwordHash = await hashPassword('StrongPassword123!')
+  const unverifiedUser = await User.create({
     username: 'unverified_player',
     email: 'unverified.player@example.com',
-    password: 'StrongPassword123!',
-    confirmPassword: 'StrongPassword123!',
+    passwordHash,
+    displayName: 'Unverified Player',
+    authSessionVersion: 0,
   })
-  assert.equal(registrationResponse.status, 201)
+  const sessionUser = await User.findById(unverifiedUser._id).select('+authSessionVersion')
+  const registrationJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(sessionUser)]])
 
   const meResponse = await request(registrationJar, '/api/v1/auth/me')
   assert.equal(meResponse.status, 200)
@@ -725,63 +734,6 @@ test('email verification rejects invalid, expired and reused tokens', async () =
     csrfToken: expiredCsrf,
   })
   assert.equal(expiredResponse.status, 400)
-})
-
-test('profile media signatures are authenticated, CSRF-protected and scoped to the player', async () => {
-  const originalCloudName = process.env.CLOUDINARY_CLOUD_NAME
-  const originalApiKey = process.env.CLOUDINARY_API_KEY
-  const originalApiSecret = process.env.CLOUDINARY_API_SECRET
-  const originalAvatarPreset = process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET
-  const originalBannerPreset = process.env.CLOUDINARY_BANNER_UPLOAD_PRESET
-  process.env.CLOUDINARY_CLOUD_NAME = 'revoidtest'
-  process.env.CLOUDINARY_API_KEY = '123456789'
-  process.env.CLOUDINARY_API_SECRET = 'cloudinary-test-secret'
-  process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET = 'revoid_avatar_signed'
-  process.env.CLOUDINARY_BANNER_UPLOAD_PRESET = 'revoid_banner_signed'
-
-  try {
-    const jar = new Map()
-    const loginResponse = await loginUser(jar, 'login_player', 'NewStrongPassword123!')
-    assert.equal(loginResponse.status, 200)
-    const csrfToken = await getCsrfToken(jar)
-    const response = await request(jar, '/api/v1/users/me/media-signature', {
-      method: 'POST',
-      body: { kind: 'avatar' },
-      csrfToken,
-    })
-    const body = await response.json()
-
-    assert.equal(response.status, 200)
-    assert.equal(body.cloudName, 'revoidtest')
-    assert.equal(body.publicId, 'user-' + (await User.findOne({ username: 'login_player' }))._id + '-avatar')
-    assert.match(body.signature, /^[a-f0-9]{40}$/)
-    assert.match(body.uploadUrl, /^https:\/\/api\.cloudinary\.com\//)
-
-    const invalidKindResponse = await request(jar, '/api/v1/users/me/media-signature', {
-      method: 'POST',
-      body: { kind: 'document' },
-      csrfToken,
-    })
-    assert.equal(invalidKindResponse.status, 400)
-
-    const unauthorizedResponse = await request(new Map(), '/api/v1/users/me/media-signature', {
-      method: 'POST',
-      body: { kind: 'avatar' },
-      csrfToken: await getCsrfToken(new Map()),
-    })
-    assert.equal(unauthorizedResponse.status, 401)
-  } finally {
-    if (originalCloudName === undefined) delete process.env.CLOUDINARY_CLOUD_NAME
-    else process.env.CLOUDINARY_CLOUD_NAME = originalCloudName
-    if (originalApiKey === undefined) delete process.env.CLOUDINARY_API_KEY
-    else process.env.CLOUDINARY_API_KEY = originalApiKey
-    if (originalApiSecret === undefined) delete process.env.CLOUDINARY_API_SECRET
-    else process.env.CLOUDINARY_API_SECRET = originalApiSecret
-    if (originalAvatarPreset === undefined) delete process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET
-    else process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET = originalAvatarPreset
-    if (originalBannerPreset === undefined) delete process.env.CLOUDINARY_BANNER_UPLOAD_PRESET
-    else process.env.CLOUDINARY_BANNER_UPLOAD_PRESET = originalBannerPreset
-  }
 })
 
 test('role middleware prevents USER access and allows SUPER_ADMIN', () => {

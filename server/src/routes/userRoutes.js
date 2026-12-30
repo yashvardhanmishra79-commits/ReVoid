@@ -1,15 +1,9 @@
 import { Router } from 'express'
-import {
-  getProfileMediaSignature,
-  updateProfile,
-} from '../controllers/userController.js'
+import { getProfileMediaSignature, updateProfile } from '../controllers/userController.js'
 import { authenticate } from '../middleware/authenticate.js'
 import { requireCsrf } from '../middleware/requireCsrf.js'
 import { validateRequest } from '../middleware/validateRequest.js'
-import {
-  profileMediaSignatureSchema,
-  updateProfileSchema,
-} from '../validators/userValidators.js'
+import { profileMediaSignatureSchema, updateProfileSchema } from '../validators/userValidators.js'
 
 const router = Router()
 
