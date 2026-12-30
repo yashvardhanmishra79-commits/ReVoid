@@ -185,7 +185,7 @@ export default function Profile() {
               <p className="mt-1 text-xs text-[#A1A1AA]">JPG, PNG or WebP · max 3 MB</p>
             </div>
             <div className="flex items-center gap-4">
-              {user?.avatar ? <img src={user.avatar} alt="Current profile picture" className="h-20 w-20 rounded-2xl object-cover" /> : <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#8B5CF6]/15 text-2xl font-semibold text-[#C4B5FD]">{(user?.displayName || user?.username || '?').slice(0, 1).toUpperCase()}</div>}
+              {user?.avatar ? <img src={user.avatar} alt="Player avatar" className="h-20 w-20 rounded-2xl object-cover" /> : <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#8B5CF6]/15 text-2xl font-semibold text-[#C4B5FD]">{(user?.displayName || user?.username || '?').slice(0, 1).toUpperCase()}</div>}
               <label className="cursor-pointer rounded-xl border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#C4B5FD]">
                 {uploadingKind === 'avatar' ? 'Uploading…' : 'Upload picture'}
                 <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={Boolean(uploadingKind)} onChange={(event) => handleImageUpload(event, 'avatar')} />
@@ -197,7 +197,7 @@ export default function Profile() {
               <p className="text-sm font-medium text-[#F5F3FF]">Profile banner</p>
               <p className="mt-1 text-xs text-[#A1A1AA]">JPG, PNG or WebP · max 5 MB</p>
             </div>
-            {user?.banner ? <img src={user.banner} alt="Current profile banner" className="h-28 w-full rounded-xl object-cover" /> : <div className="h-28 w-full rounded-xl bg-gradient-to-r from-[#24134B] via-[#31205E] to-[#102B4F]" />}
+            {user?.banner ? <img src={user.banner} alt="Current banner" className="h-28 w-full rounded-xl object-cover" /> : <div className="h-28 w-full rounded-xl bg-gradient-to-r from-[#24134B] via-[#31205E] to-[#102B4F]" />}
             <label className="inline-flex cursor-pointer rounded-xl border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#C4B5FD]">
               {uploadingKind === 'banner' ? 'Uploading…' : 'Upload banner'}
               <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={Boolean(uploadingKind)} onChange={(event) => handleImageUpload(event, 'banner')} />

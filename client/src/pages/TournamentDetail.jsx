@@ -19,6 +19,7 @@ export default function TournamentDetail() {
   const { slug } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const userId = user?.id
   const [tournament, setTournament] = useState(null)
   const [participants, setParticipants] = useState([])
   const [myRegistration, setMyRegistration] = useState(null)
@@ -48,7 +49,7 @@ export default function TournamentDetail() {
           getTournamentParticipants(data.id),
           getTournamentMatches(data.id),
           getTournamentLeaderboard(data.id),
-          user ? getMyTournamentRegistration(data.id) : Promise.resolve(null),
+          userId ? getMyTournamentRegistration(data.id) : Promise.resolve(null),
         ])
         if (active) {
           setParticipants(participantData)
@@ -72,7 +73,7 @@ export default function TournamentDetail() {
     return () => {
       active = false
     }
-  }, [slug, user?.username])
+  }, [slug, userId])
 
   async function register(event) {
     event.preventDefault()
