@@ -14,7 +14,14 @@ const secureImageUrl = (field) =>
       .trim()
       .url(field + ' must be a valid URL')
       .max(2048)
-      .refine((value) => !value || new URL(value).protocol === 'https:', field + ' must use HTTPS')
+      .refine((value) => {
+        if (!value) return true
+        try {
+          return new URL(value).protocol === 'https:'
+        } catch {
+          return false
+        }
+      }, field + ' must use HTTPS')
       .nullable()
       .optional(),
   )

@@ -201,7 +201,7 @@ test('public tournament discovery, registration, matches and leaderboard', async
   const adminRegistrationJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
   const adminRegistrationsResponse = await request(
     adminRegistrationJar,
-    `${baseUrl}/api/v1/tournaments/${tournament._id}/registrations`,
+    `/api/v1/tournaments/${tournament._id}/registrations`,
   )
   assert.equal(adminRegistrationsResponse.status, 200)
 
