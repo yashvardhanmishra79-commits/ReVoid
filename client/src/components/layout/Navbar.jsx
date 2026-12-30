@@ -150,6 +150,8 @@ export function Navbar() {
       {isOpen ? (
         <div
           id="mobile-navigation"
+          role="navigation"
+          aria-label="Mobile"
           className="border-t border-[#272733] bg-[#09090D] px-5 py-5 xl:hidden"
         >
           <div className="mx-auto flex max-w-7xl flex-col gap-4">
@@ -158,7 +160,9 @@ export function Navbar() {
                 key={link.to}
                 to={link.to}
                 onClick={closeMenu}
-                className="min-h-11 py-3 text-sm font-medium text-[#A1A1AA]"
+                className={({ isActive }) =>
+                  `min-h-11 py-3 text-sm font-medium ${isActive ? 'text-[#C4B5FD]' : 'text-[#A1A1AA]'}`
+                }
               >
                 {link.label}
               </NavLink>
@@ -167,7 +171,9 @@ export function Navbar() {
               <NavLink
                 to="/dashboard"
                 onClick={closeMenu}
-                className="min-h-11 py-3 text-sm font-medium text-[#A1A1AA]"
+                className={({ isActive }) =>
+                  `min-h-11 py-3 text-sm font-medium ${isActive ? 'text-[#C4B5FD]' : 'text-[#A1A1AA]'}`
+                }
               >
                 Dashboard
               </NavLink>
@@ -188,14 +194,18 @@ export function Navbar() {
                 <NavLink
                   to="/profile"
                   onClick={closeMenu}
-                  className="min-h-11 py-3 text-sm font-medium text-[#C4B5FD]"
+                  className={({ isActive }) =>
+                    `min-h-11 py-3 text-sm font-medium ${isActive ? 'text-white' : 'text-[#C4B5FD]'}`
+                  }
                 >
                   Profile
                 </NavLink>
                 <NavLink
                   to="/my-tournaments"
                   onClick={closeMenu}
-                  className="min-h-11 py-3 text-sm font-medium text-[#C4B5FD]"
+                  className={({ isActive }) =>
+                    `min-h-11 py-3 text-sm font-medium ${isActive ? 'text-white' : 'text-[#C4B5FD]'}`
+                  }
                 >
                   My tournaments
                 </NavLink>

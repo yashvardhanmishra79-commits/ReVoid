@@ -60,12 +60,14 @@ export default function Tournaments() {
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
+          aria-label="Search tournaments"
           placeholder="Search tournaments"
           className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-4 text-sm text-[#F5F3FF] outline-none focus:border-[#8B5CF6]"
         />
         <select
           value={gameCompatibility}
           onChange={(event) => setGameCompatibility(event.target.value)}
+          aria-label="Filter tournaments by game compatibility"
           className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-4 text-sm text-[#F5F3FF]"
         >
           <option value="">All compatibility</option>
@@ -76,6 +78,7 @@ export default function Tournaments() {
         <select
           value={mode}
           onChange={(event) => setMode(event.target.value)}
+          aria-label="Filter tournaments by mode"
           className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-4 text-sm text-[#F5F3FF]"
         >
           <option value="">All modes</option>
@@ -87,6 +90,7 @@ export default function Tournaments() {
         <select
           value={status}
           onChange={(event) => setStatus(event.target.value)}
+          aria-label="Filter tournaments by status"
           className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-4 text-sm text-[#F5F3FF]"
         >
           <option value="">All statuses</option>

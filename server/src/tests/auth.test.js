@@ -31,6 +31,7 @@ const { verifyAuthToken } = await import('../services/tokenService.js')
 const { requireRole } = await import('../middleware/requireRole.js')
 const { hashToken } = await import('../utils/token.js')
 const { createCsrfToken } = await import('../services/csrfService.js')
+const { verifyCsrfToken } = await import('../services/csrfService.js')
 
 let server
 let baseUrl
@@ -90,18 +91,10 @@ async function request(jar, path, { method = 'GET', body, csrfToken } = {}) {
 }
 
 async function getCsrfToken(jar) {
-  const authCookie = jar.get(env.AUTH_COOKIE_NAME)
-
-  if (authCookie) {
-    const payload = verifyAuthToken(authCookie)
-    const token = createCsrfToken(payload.tokenVersion)
-    jar.set(env.CSRF_COOKIE_NAME, token)
-    return token
-  }
-
   const response = await request(jar, '/api/v1/auth/csrf')
   const body = await response.json()
   assert.equal(response.status, 200)
+  assert.equal(Number.isFinite(body.csrfTokenExpiresAt), true)
   return body.csrfToken
 }
 
@@ -229,7 +222,12 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   })
   assert.equal(duplicateEmailResponse.status, 201)
   const duplicateEmailBody = await duplicateEmailResponse.json()
-  assert.deepEqual(Object.keys(duplicateEmailBody).sort(), ['csrfToken', 'message', 'success'])
+  assert.deepEqual(Object.keys(duplicateEmailBody).sort(), [
+    'csrfToken',
+    'csrfTokenExpiresAt',
+    'message',
+    'success',
+  ])
   assert.equal(
     duplicateEmailBody.message,
     'If an account was created, sign in with your credentials',
@@ -250,7 +248,12 @@ test('registration rejects duplicates, invalid input and password mismatch', asy
   })
   assert.equal(duplicateUsernameResponse.status, 201)
   const duplicateUsernameBody = await duplicateUsernameResponse.json()
-  assert.deepEqual(Object.keys(duplicateUsernameBody).sort(), ['csrfToken', 'message', 'success'])
+  assert.deepEqual(Object.keys(duplicateUsernameBody).sort(), [
+    'csrfToken',
+    'csrfTokenExpiresAt',
+    'message',
+    'success',
+  ])
   assert.equal(
     duplicateUsernameBody.message,
     'If an account was created, sign in with your credentials',
@@ -722,7 +725,70 @@ test('CSRF rejects missing, incorrect and expired tokens', async () => {
   })
   assert.equal(expiredResponse.status, 403)
 
+  const refreshedResponse = await request(expiredJar, '/api/v1/auth/csrf')
+  const refreshedBody = await refreshedResponse.json()
+  assert.equal(refreshedResponse.status, 200)
+  assert.notEqual(refreshedBody.csrfToken, expiredToken)
+  assert.equal(refreshedBody.csrfToken, expiredJar.get(env.CSRF_COOKIE_NAME))
+  assert.equal(verifyCsrfToken(refreshedBody.csrfToken), true)
+  assert.ok(refreshedBody.csrfTokenExpiresAt > Date.now())
+
   assert.ok(validToken)
+})
+
+test('CSRF token endpoint returns session-bound tokens after authentication', async () => {
+  const user = await User.create({
+    username: 'csrf_session_player',
+    email: 'csrf.session.player@example.com',
+    passwordHash: await hashPassword('StrongPassword123!'),
+    displayName: 'CSRF Session Player',
+    isEmailVerified: true,
+  })
+  const jar = new Map()
+  const loginResponse = await loginUser(jar, user.email, 'StrongPassword123!')
+  assert.equal(loginResponse.status, 200)
+
+  const csrfResponse = await request(jar, '/api/v1/auth/csrf')
+  const csrfBody = await csrfResponse.json()
+  assert.equal(csrfResponse.status, 200)
+  assert.equal(csrfBody.csrfToken, jar.get(env.CSRF_COOKIE_NAME))
+  assert.equal(
+    verifyCsrfToken(csrfBody.csrfToken, { sessionVersion: user.authSessionVersion }),
+    true,
+  )
+  assert.ok(csrfBody.csrfTokenExpiresAt > Date.now())
+
+  const profileResponse = await request(jar, '/api/v1/users/me', {
+    method: 'PATCH',
+    body: { displayName: 'CSRF Session Player Updated' },
+    csrfToken: csrfBody.csrfToken,
+  })
+  assert.equal(profileResponse.status, 200)
+})
+
+test('repeated login and logout cycles each receive a matching CSRF token', async () => {
+  const passwordHash = await hashPassword('StrongPassword123!')
+  const user = await User.create({
+    username: 'csrf_cycle_player',
+    email: 'csrf.cycle.player@example.com',
+    passwordHash,
+    displayName: 'CSRF Cycle Player',
+    isEmailVerified: true,
+  })
+  const jar = new Map()
+
+  for (let cycle = 0; cycle < 2; cycle += 1) {
+    const loginResponse = await loginUser(jar, user.email, 'StrongPassword123!')
+    assert.equal(loginResponse.status, 200)
+    const csrfToken = await getCsrfToken(jar)
+    const logoutResponse = await request(jar, '/api/v1/auth/logout', {
+      method: 'POST',
+      csrfToken,
+    })
+    assert.equal(logoutResponse.status, 200)
+    assert.equal(jar.has(env.AUTH_COOKIE_NAME), false)
+    assert.equal(jar.has(env.CSRF_COOKIE_NAME), false)
+  }
 })
 
 test('email verification rejects invalid, expired and reused tokens', async () => {

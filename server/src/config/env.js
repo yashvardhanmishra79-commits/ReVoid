@@ -253,6 +253,30 @@ export const environmentSchema = z
         message: 'Authentication and CSRF cookie domains must match',
       })
     }
+
+    if (value.AUTH_COOKIE_PATH !== value.CSRF_COOKIE_PATH) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CSRF_COOKIE_PATH'],
+        message: 'Authentication and CSRF cookies must use the same path',
+      })
+    }
+
+    if (value.AUTH_COOKIE_SAME_SITE !== value.CSRF_COOKIE_SAME_SITE) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CSRF_COOKIE_SAME_SITE'],
+        message: 'Authentication and CSRF cookies must use the same SameSite policy',
+      })
+    }
+
+    if (value.AUTH_COOKIE_SECURE !== value.CSRF_COOKIE_SECURE) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CSRF_COOKIE_SECURE'],
+        message: 'Authentication and CSRF cookies must use the same Secure policy',
+      })
+    }
     if (value.NODE_ENV === 'production' && !value.AUTH_COOKIE_SECURE) {
       context.addIssue({
         code: 'custom',

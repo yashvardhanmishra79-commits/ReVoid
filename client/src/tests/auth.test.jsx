@@ -6,6 +6,7 @@ import { AuthProvider } from '../context/AuthContext.jsx'
 import { AuthContext } from '../context/authContext.js'
 import AppRoutes from '../routes/AppRoutes.jsx'
 import { Navbar } from '../components/layout/Navbar.jsx'
+import { Footer } from '../components/layout/Footer.jsx'
 import { ProtectedRoute, PublicOnlyRoute } from '../components/routes/ProtectedRoute.jsx'
 import Login from '../pages/Login.jsx'
 import Register from '../pages/Register.jsx'
@@ -128,6 +129,28 @@ describe('AuthProvider', () => {
     })
   })
 
+  test('clears an authenticated session when the API reports expiration', async () => {
+    authApi.getCurrentUser.mockResolvedValue({
+      id: '1',
+      username: 'expired_player',
+      role: 'USER',
+    })
+    render(
+      <AuthProvider>
+        <AuthState />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('expired_player')).toBeTruthy()
+    })
+    fireEvent(window, new Event('revoid:session-expired'))
+
+    await waitFor(() => {
+      expect(screen.getByText('unauthenticated')).toBeTruthy()
+    })
+  })
+
   test('login failure remains available to the caller', async () => {
     authApi.getCurrentUser.mockRejectedValue({ response: { status: 401 } })
     authApi.login.mockRejectedValue({
@@ -218,6 +241,42 @@ describe('authentication routes', () => {
   })
 
   describe('role-aware navigation', () => {
+    test('mobile navigation opens and Escape closes it with focus restored', async () => {
+      const value = { user: null, loading: false, logout: vi.fn() }
+      render(
+        <AuthContext.Provider value={value}>
+          <MemoryRouter>
+            <Navbar />
+          </MemoryRouter>
+        </AuthContext.Provider>,
+      )
+
+      const menuButton = screen.getByRole('button', { name: 'Open navigation' })
+      fireEvent.click(menuButton)
+      expect(screen.getByRole('navigation', { name: 'Mobile' })).toBeTruthy()
+      expect(
+        screen.getByRole('button', { name: 'Close navigation' }).getAttribute('aria-expanded'),
+      ).toBe('true')
+      fireEvent.keyDown(document, { key: 'Escape' })
+
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: 'Close navigation' })).toBeNull()
+        expect(document.activeElement).toBe(menuButton)
+      })
+    })
+
+    test('footer links render as application navigation', () => {
+      render(
+        <MemoryRouter>
+          <Footer />
+        </MemoryRouter>,
+      )
+
+      expect(screen.getByRole('navigation', { name: 'Footer' })).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'About' }).getAttribute('href')).toBe('/about')
+      expect(screen.getByRole('link', { name: 'Contact' }).getAttribute('href')).toBe('/contact')
+    })
+
     test('ordinary user does not see admin navigation', () => {
       const value = {
         user: { username: 'player', role: 'USER' },
@@ -344,6 +403,7 @@ describe('authentication pages', () => {
       login: vi.fn().mockRejectedValue({
         response: { status: 401, data: { message: 'Invalid credentials' } },
       }),
+      clearError: vi.fn(),
     }
     render(
       <AuthContext.Provider value={value}>

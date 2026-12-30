@@ -47,6 +47,16 @@ export function AuthProvider({ children }) {
     }
   }, [restoreSession])
 
+  useEffect(() => {
+    function handleSessionExpired() {
+      setUser(null)
+      setError('Your session expired. Sign in again to continue.')
+    }
+
+    window.addEventListener('revoid:session-expired', handleSessionExpired)
+    return () => window.removeEventListener('revoid:session-expired', handleSessionExpired)
+  }, [])
+
   const login = useCallback(async (input) => {
     setError(null)
     const data = await authApi.login(input)

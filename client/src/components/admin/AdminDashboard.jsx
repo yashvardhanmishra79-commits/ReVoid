@@ -23,6 +23,8 @@ export function AdminDashboard() {
   const [users, setUsers] = useState([])
   const [audit, setAudit] = useState([])
   const [participants, setParticipants] = useState([])
+  const [participantsTournamentId, setParticipantsTournamentId] = useState('')
+  const [participantsLoading, setParticipantsLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
@@ -160,6 +162,7 @@ export function AdminDashboard() {
   }
 
   async function editTournament(tournament, status) {
+    if (status === tournament.status || updatingTournamentId === tournament.id) return
     setError('')
     setSuccess('')
     setUpdatingTournamentId(tournament.id)
@@ -191,10 +194,15 @@ export function AdminDashboard() {
 
   async function loadParticipants(tournamentId) {
     setError('')
+    setParticipantsTournamentId(tournamentId)
+    setParticipants([])
+    setParticipantsLoading(true)
     try {
       setParticipants(await getTournamentRegistrations(tournamentId))
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to load participants'))
+    } finally {
+      setParticipantsLoading(false)
     }
   }
 
@@ -285,12 +293,13 @@ export function AdminDashboard() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Admin sections">
         {['overview', 'tournaments', 'users', 'audit', 'matches'].map((name) => (
           <button
             key={name}
             type="button"
             onClick={() => setTab(name)}
+            aria-pressed={tab === name}
             className={`min-h-11 rounded-xl border px-4 py-2 text-sm ${tab === name ? 'border-[#8B5CF6] bg-[#8B5CF6]/15 text-[#C4B5FD]' : 'border-[#272733] text-[#A1A1AA]'}`}
           >
             {name[0].toUpperCase() + name.slice(1)}
@@ -325,6 +334,11 @@ export function AdminDashboard() {
       {tab === 'tournaments' ? (
         <div className="grid gap-6 lg:grid-cols-[1fr_0.85fr]">
           <div className="space-y-4">
+            {!loading && !error && tournaments.length === 0 ? (
+              <p className="card-border rounded-2xl p-5 text-sm text-[#A1A1AA]">
+                No tournaments have been created yet.
+              </p>
+            ) : null}
             {tournaments.map((tournament) => (
               <div key={tournament.id} className="card-border rounded-2xl p-5">
                 <h2 className="text-lg font-semibold">{tournament.title}</h2>
@@ -401,6 +415,7 @@ export function AdminDashboard() {
               name="gameCompatibility"
               value={form.gameCompatibility}
               onChange={updateForm}
+              aria-label="Game compatibility"
               className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
             >
               <option>FFI</option>
@@ -411,6 +426,7 @@ export function AdminDashboard() {
               name="mode"
               value={form.mode}
               onChange={updateForm}
+              aria-label="Tournament mode"
               className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
             >
               <option>SOLO</option>
@@ -422,6 +438,7 @@ export function AdminDashboard() {
               name="status"
               value={form.status}
               onChange={updateForm}
+              aria-label="Initial tournament status"
               className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
             >
               <option>DRAFT</option>
@@ -432,6 +449,8 @@ export function AdminDashboard() {
               type="datetime-local"
               value={form.startAt}
               onChange={updateForm}
+              aria-label="Tournament start date and time"
+              required
               className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
             />
             <input
@@ -439,13 +458,17 @@ export function AdminDashboard() {
               type="datetime-local"
               value={form.registrationEndsAt}
               onChange={updateForm}
+              aria-label="Registration closing date and time"
+              required
               className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
             />
             <input
               name="maxParticipants"
               type="number"
+              min="1"
               value={form.maxParticipants}
               onChange={updateForm}
+              aria-label="Maximum participants"
               className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
             />
             <p className="rounded-xl border border-[#272733] px-4 py-3 text-sm text-[#A1A1AA]">
@@ -459,10 +482,17 @@ export function AdminDashboard() {
               Create tournament
             </button>
           </form>
-          {participants.length ? (
+          {participantsTournamentId ? (
             <div className="card-border rounded-2xl p-5 lg:col-span-2">
               <h2 className="text-xl font-semibold">Participants</h2>
               <div className="mt-4 space-y-3">
+                {participants.length === 0 ? (
+                  <p role="status" className="text-sm text-[#A1A1AA]">
+                    {participantsLoading
+                      ? 'Loading participants…'
+                      : 'No active registrations for this tournament.'}
+                  </p>
+                ) : null}
                 {participants.map((participant) => (
                   <div
                     key={participant.id}
@@ -473,6 +503,7 @@ export function AdminDashboard() {
                       value={participant.status}
                       disabled={updatingRegistrationId === participant.id}
                       onChange={(event) => changeRegistration(participant.id, event.target.value)}
+                      aria-label={`Registration status for ${participant.user?.username || participant.user?.displayName || 'player'}`}
                       className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-3 text-sm text-[#F5F3FF]"
                     >
                       <option>REGISTERED</option>
@@ -530,7 +561,45 @@ export function AdminDashboard() {
               Search
             </button>
           </form>
-          <div className="card-border overflow-x-auto rounded-2xl">
+          <div className="mb-4 space-y-3 md:hidden">
+            {users.map((account) => (
+              <article key={account.id} className="card-border rounded-2xl p-4">
+                <div className="mb-4 min-w-0">
+                  <h2 className="break-words font-medium">{account.username}</h2>
+                  <p className="break-all text-xs text-[#A1A1AA]">{account.email}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs text-[#A1A1AA]">
+                    Role
+                    <select
+                      value={account.role}
+                      onChange={(event) => changeRole(account.id, event.target.value)}
+                      aria-label={`Role for ${account.username}`}
+                      className="mt-1 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-2 text-xs text-[#F5F3FF]"
+                    >
+                      <option>USER</option>
+                      <option>SUPER_ADMIN</option>
+                    </select>
+                  </label>
+                  <div className="text-xs text-[#A1A1AA]">
+                    <span className="block">Account status</span>
+                    <button
+                      type="button"
+                      onClick={() => changeStatus(account.id, !account.isActive)}
+                      className="mt-1 min-h-11 w-full rounded-xl border border-[#272733] px-2 text-xs text-[#F5F3FF]"
+                      aria-label={`${account.isActive ? 'Deactivate' : 'Activate'} ${account.username}`}
+                    >
+                      {account.isActive ? 'Active' : 'Inactive'}
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-3 text-xs text-[#A1A1AA]">
+                  Email: {account.isEmailVerified ? 'Verified' : 'Not verified'}
+                </p>
+              </article>
+            ))}
+          </div>
+          <div className="card-border hidden overflow-x-auto rounded-2xl md:block">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead>
                 <tr className="border-b border-[#272733] text-[#A1A1AA]">
@@ -598,6 +667,9 @@ export function AdminDashboard() {
       ) : null}
       {tab === 'audit' ? (
         <div className="card-border rounded-2xl p-5">
+          {!loading && !error && audit.length === 0 ? (
+            <p className="text-sm text-[#A1A1AA]">No administrative activity has been recorded.</p>
+          ) : null}
           {audit.map((log) => (
             <div key={log.id} className="border-b border-[#272733] py-4 last:border-0">
               <p className="font-medium">{log.action}</p>

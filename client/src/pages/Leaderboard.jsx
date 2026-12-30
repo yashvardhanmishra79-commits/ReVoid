@@ -6,6 +6,7 @@ import { getGlobalLeaderboard } from '../services/tournamentApi.js'
 export default function Leaderboard() {
   const [standings, setStandings] = useState([])
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
@@ -20,6 +21,8 @@ export default function Leaderboard() {
         if (active) {
           setError(getApiErrorMessage(requestError, 'Unable to load leaderboard'))
         }
+      } finally {
+        if (active) setLoading(false)
       }
     }
 
@@ -42,7 +45,12 @@ export default function Leaderboard() {
             {error}
           </p>
         ) : null}
-        {!error && standings.length === 0 ? (
+        {loading ? (
+          <p role="status" className="px-5 py-5 text-[#A1A1AA]">
+            Loading standings…
+          </p>
+        ) : null}
+        {!loading && !error && standings.length === 0 ? (
           <p className="px-5 py-5 text-[#A1A1AA]">No standings yet.</p>
         ) : null}
         {standings.map((row) => (

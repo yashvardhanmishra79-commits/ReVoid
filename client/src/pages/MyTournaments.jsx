@@ -52,7 +52,7 @@ export default function MyTournaments() {
           {error}
         </p>
       ) : null}
-      {!loading && tournaments.length === 0 ? (
+      {!loading && !error && tournaments.length === 0 ? (
         <p className="text-[#A1A1AA]">You have no tournament registrations.</p>
       ) : null}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

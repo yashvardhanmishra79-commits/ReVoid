@@ -80,6 +80,25 @@ test('authentication and CSRF cookie domains must match', () => {
   assert.equal(result.success, false)
 })
 
+test('authentication and CSRF cookies require matching path and transport policies', () => {
+  const differentPath = environmentSchema.safeParse({
+    ...baseEnvironment,
+    CSRF_COOKIE_PATH: '/api/v1/auth',
+  })
+  const differentSameSite = environmentSchema.safeParse({
+    ...baseEnvironment,
+    AUTH_COOKIE_SAME_SITE: 'none',
+  })
+  const differentSecure = environmentSchema.safeParse({
+    ...baseEnvironment,
+    CSRF_COOKIE_SECURE: 'false',
+  })
+
+  assert.equal(differentPath.success, false)
+  assert.equal(differentSameSite.success, false)
+  assert.equal(differentSecure.success, false)
+})
+
 test('production requires HTTPS URLs, Resend and all Cloudinary settings', () => {
   const noEmail = environmentSchema.safeParse({ ...baseEnvironment, EMAIL_PROVIDER: 'disabled' })
   const insecureReset = environmentSchema.safeParse({

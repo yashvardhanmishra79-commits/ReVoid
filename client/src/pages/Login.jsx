@@ -8,7 +8,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { getApiErrorMessage } from '../services/api.js'
 
 export default function Login() {
-  const { login } = useAuth()
+  const { login, error: authError, clearError } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [identifier, setIdentifier] = useState('')
@@ -31,6 +31,7 @@ export default function Login() {
 
     setErrors(nextErrors)
     setApiError('')
+    clearError()
 
     if (Object.keys(nextErrors).length > 0) {
       return
@@ -60,6 +61,7 @@ export default function Login() {
         noValidate
         className="card-border max-w-lg space-y-5 rounded-2xl p-5 sm:p-6"
       >
+        {authError ? <FormAlert>{authError}</FormAlert> : null}
         {apiError ? <FormAlert>{apiError}</FormAlert> : null}
         <FormField
           id="login-identifier"

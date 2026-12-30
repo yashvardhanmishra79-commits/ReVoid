@@ -13,19 +13,28 @@ const themes = {
 
 export default function PublicPlayerProfile() {
   const { username } = useParams()
-  const [player, setPlayer] = useState(null)
-  const [error, setError] = useState('')
+  const [profile, setProfile] = useState({ username: null, player: null, error: '' })
+  const currentProfile = profile.username === username ? profile : { player: null, error: '' }
+  const { player, error } = currentProfile
 
   useEffect(() => {
     let active = true
+
     async function load() {
       try {
         const data = await getPublicPlayer(username)
-        if (active) setPlayer(data)
+        if (active) setProfile({ username, player: data, error: '' })
       } catch (requestError) {
-        if (active) setError(getApiErrorMessage(requestError, 'Unable to load player'))
+        if (active) {
+          setProfile({
+            username,
+            player: null,
+            error: getApiErrorMessage(requestError, 'Unable to load player'),
+          })
+        }
       }
     }
+
     void load()
     return () => {
       active = false

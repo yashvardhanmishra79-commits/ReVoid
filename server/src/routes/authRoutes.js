@@ -11,7 +11,7 @@ import {
   resetPassword,
   verifyEmail,
 } from '../controllers/authController.js'
-import { authenticateAllowUnverified } from '../middleware/authenticate.js'
+import { authenticateAllowUnverified, authenticateOptional } from '../middleware/authenticate.js'
 import {
   loginLimiter,
   passwordResetLimiter,
@@ -32,7 +32,7 @@ import {
 
 const router = Router()
 
-router.get('/csrf', getCsrfToken)
+router.get('/csrf', authenticateOptional, getCsrfToken)
 router.post(
   '/register',
   registrationLimiter,

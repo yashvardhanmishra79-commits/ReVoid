@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react'
 import { ArrowRight, ShieldCheck, Sparkles, Swords, Trophy, Users, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ModeCard } from '../components/ui/ModeCard.jsx'
 import { SectionHeading } from '../components/ui/SectionHeading.jsx'
 import { TournamentCard } from '../components/ui/TournamentCard.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 import { getGlobalLeaderboard, getTournaments } from '../services/tournamentApi.js'
 
 const modes = [
@@ -33,6 +35,7 @@ const modes = [
 ]
 
 export default function Home() {
+  const { user, loading: authLoading } = useAuth()
   const [tournaments, setTournaments] = useState([])
   const [standings, setStandings] = useState([])
   const [loading, setLoading] = useState(true)
@@ -81,7 +84,7 @@ export default function Home() {
               <Sparkles size={13} />
               The next arena is forming
             </div>
-            <h1 className="max-w-4xl text-5xl font-semibold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
+            <h1 className="max-w-4xl text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
               Compete. Rise.
               <span className="text-gradient block">Own the arena.</span>
             </h1>
@@ -97,12 +100,21 @@ export default function Home() {
                 Explore tournaments
                 <ArrowRight size={17} />
               </Link>
-              <Link
-                to="/register"
-                className="rounded-xl border border-[#272733] px-5 py-3 text-sm font-semibold text-[#F5F3FF] hover:border-[#8B5CF6]/70 hover:bg-[#171720]"
-              >
-                Create player profile
-              </Link>
+              {authLoading ? (
+                <span
+                  className="inline-flex min-h-11 items-center px-2 text-sm text-[#A1A1AA]"
+                  role="status"
+                >
+                  Checking account…
+                </span>
+              ) : (
+                <Link
+                  to={user ? '/profile' : '/register'}
+                  className="inline-flex min-h-11 items-center rounded-xl border border-[#272733] px-5 py-3 text-sm font-semibold text-[#F5F3FF] hover:border-[#8B5CF6]/70 hover:bg-[#171720]"
+                >
+                  {user ? 'Manage player profile' : 'Create player profile'}
+                </Link>
+              )}
             </div>
           </div>
 
@@ -121,7 +133,7 @@ export default function Home() {
               <div className="rounded-2xl border border-[#272733] bg-[#09090D] p-5">
                 <p className="text-sm text-[#A1A1AA]">Prize pool</p>
                 <p className="mt-2 text-3xl font-semibold text-[#F5F3FF]">
-                  {featured?.prizePool ?? 'No prize pool published'}
+                  {featured?.prizePool ?? (loading ? 'Loading…' : 'No prize pool published')}
                 </p>
                 <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
                   <div className="rounded-xl bg-[#171720] p-3">
@@ -228,4 +240,3 @@ export default function Home() {
     </>
   )
 }
-import { useEffect, useState } from 'react'

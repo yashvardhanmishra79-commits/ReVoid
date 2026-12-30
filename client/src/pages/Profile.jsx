@@ -197,7 +197,7 @@ export default function Profile() {
                   {(user?.displayName || user?.username || '?').slice(0, 1).toUpperCase()}
                 </div>
               )}
-              <label className="cursor-pointer rounded-xl border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#C4B5FD]">
+              <label className="cursor-pointer rounded-xl border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#C4B5FD] focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#8B5CF6]">
                 {uploadingKind === 'avatar' ? 'Uploading…' : 'Upload picture'}
                 <input
                   type="file"
@@ -223,7 +223,7 @@ export default function Profile() {
             ) : (
               <div className="h-28 w-full rounded-xl bg-gradient-to-r from-[#24134B] via-[#31205E] to-[#102B4F]" />
             )}
-            <label className="inline-flex cursor-pointer rounded-xl border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#C4B5FD]">
+            <label className="inline-flex cursor-pointer rounded-xl border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#C4B5FD] focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#8B5CF6]">
               {uploadingKind === 'banner' ? 'Uploading…' : 'Upload banner'}
               <input
                 type="file"

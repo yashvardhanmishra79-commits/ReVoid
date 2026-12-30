@@ -1,18 +1,8 @@
 import axios from 'axios'
-import { api, setCsrfToken } from './api.js'
-
-function updateCsrfToken(response) {
-  if (response.data.csrfToken) {
-    setCsrfToken(response.data.csrfToken)
-  }
-
-  return response.data
-}
+import { api, ensureCsrfToken as ensureApiCsrfToken } from './api.js'
 
 export async function ensureCsrfToken() {
-  const response = await api.get('/auth/csrf')
-  const data = updateCsrfToken(response)
-  return data.csrfToken
+  return ensureApiCsrfToken()
 }
 
 export async function getCurrentUser() {
@@ -27,14 +17,12 @@ export async function getAdminSession() {
 
 export async function register(input) {
   const response = await api.post('/auth/register', input)
-  const data = updateCsrfToken(response)
-  return data
+  return response.data
 }
 
 export async function login(input) {
   const response = await api.post('/auth/login', input)
-  const data = updateCsrfToken(response)
-  return data
+  return response.data
 }
 
 export async function logout() {
@@ -85,8 +73,7 @@ export async function uploadProfileImage(file, kind) {
 
 export async function changePassword(input) {
   const response = await api.patch('/auth/change-password', input)
-  const data = updateCsrfToken(response)
-  return data
+  return response.data
 }
 
 export async function forgotPassword(email) {
@@ -96,8 +83,7 @@ export async function forgotPassword(email) {
 
 export async function resetPassword(input) {
   const response = await api.post('/auth/reset-password', input)
-  const data = updateCsrfToken(response)
-  return data
+  return response.data
 }
 
 export async function requestEmailVerification() {

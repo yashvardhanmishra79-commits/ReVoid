@@ -32,13 +32,21 @@ export default function TournamentDetail() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [registrationOpen, setRegistrationOpen] = useState(false)
 
   useEffect(() => {
     let active = true
+    let closeRegistrationTimer
 
     async function load() {
       setLoading(true)
       setError('')
+      setTournament(null)
+      setParticipants([])
+      setMatches([])
+      setStandings([])
+      setMyRegistration(null)
+      setRegistrationOpen(false)
 
       try {
         const data = await getTournament(slug)
@@ -46,6 +54,22 @@ export default function TournamentDetail() {
           return
         }
         setTournament(data)
+        const registrationClosesAt = new Date(data.registrationEndsAt).getTime()
+        const closeRegistration = () => {
+          const remaining = registrationClosesAt - Date.now()
+          if (remaining <= 0) {
+            setRegistrationOpen(false)
+            return
+          }
+          closeRegistrationTimer = window.setTimeout(
+            closeRegistration,
+            Math.min(remaining, 2_147_000_000),
+          )
+        }
+        setRegistrationOpen(
+          data.status === 'REGISTRATION_OPEN' && registrationClosesAt > Date.now(),
+        )
+        if (data.status === 'REGISTRATION_OPEN') closeRegistration()
         const [participantData, matchData, standingData, registrationData] = await Promise.all([
           getTournamentParticipants(data.id),
           getTournamentMatches(data.id),
@@ -73,6 +97,7 @@ export default function TournamentDetail() {
 
     return () => {
       active = false
+      window.clearTimeout(closeRegistrationTimer)
     }
   }, [slug, userId])
 
@@ -146,7 +171,6 @@ export default function TournamentDetail() {
 
   const isRegistered = ['REGISTERED', 'WAITLISTED'].includes(myRegistration?.status)
   const isWaitlisted = myRegistration?.status === 'WAITLISTED'
-
   return (
     <PageShell
       eyebrow={tournament.gameCompatibility}
@@ -238,7 +262,8 @@ export default function TournamentDetail() {
                   type="button"
                   onClick={cancelRegistration}
                   disabled={cancelling}
-                  className="mt-5 min-h-11 rounded-xl border border-[#FCA5A5]/40 px-5 py-3 text-sm font-semibold text-[#FCA5A5]"
+                  aria-busy={cancelling}
+                  className="mt-5 min-h-11 rounded-xl border border-[#FCA5A5]/40 px-5 py-3 text-sm font-semibold text-[#FCA5A5] disabled:cursor-wait disabled:opacity-60"
                 >
                   {cancelling ? 'Cancelling…' : 'Cancel registration'}
                 </button>
@@ -250,28 +275,32 @@ export default function TournamentDetail() {
                     <FormField
                       id="team-name"
                       label="Team name"
+                      required
                       value={teamName}
                       onChange={(event) => setTeamName(event.target.value)}
                     />
                     <FormField
                       id="team-members"
                       label="Teammate usernames"
+                      required
                       value={teamMembers}
                       onChange={(event) => setTeamMembers(event.target.value)}
-                      hint="Comma-separated existing usernames."
+                      hint={`Enter ${tournament.mode === 'DUO' ? '1' : '3'} comma-separated existing usernames.`}
                     />
                   </>
                 ) : null}
                 <button
                   type="submit"
-                  disabled={submitting || tournament.entryFee > 0}
+                  disabled={submitting || tournament.entryFee > 0 || !registrationOpen}
                   className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
                 >
                   {submitting
                     ? 'Registering…'
                     : tournament.entryFee > 0
                       ? 'Paid entry unavailable'
-                      : 'Register'}
+                      : registrationOpen
+                        ? 'Register'
+                        : 'Registration closed'}
                 </button>
               </form>
             )}
