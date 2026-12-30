@@ -9,7 +9,7 @@ This checklist describes a split frontend/API deployment (for example, a static 
 - Create a Cloudinary account and two signed upload presets.
 - Use HTTPS custom domains for the frontend and API where possible.
 
-Configure both Cloudinary presets for image uploads only, JPG/PNG/WebP formats, and the players/ folder. Set the avatar maximum file size to 3 MB and banner maximum to 5 MB. Do not enable unsigned uploads. The application issues user-specific signatures, but preset restrictions must also be configured in the Cloudinary dashboard.
+Configure both Cloudinary presets for signed image uploads only, JPG/PNG/WebP formats, a 3 MB avatar limit and a 5 MB banner limit. Do not enable unsigned uploads or add a conflicting folder prefix: the signed public_id already namespaces each asset under players/. The application issues user-specific signatures, but preset restrictions must also be configured in the Cloudinary dashboard.
 
 ## 2. Deploy the API service
 

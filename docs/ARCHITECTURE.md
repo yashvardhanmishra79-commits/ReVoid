@@ -1,9 +1,10 @@
 # ReVoid Architecture
 
-## Current milestone
+## Current implementation
 
-Milestone 2 adds authentication and unified user accounts. Tournament
-registration, payment processing and match management remain out of scope.
+ReVoid includes authentication, customizable player profiles, tournament
+registration, match operations, results, leaderboards and Super Admin workflows.
+Real-money payment collection and payouts remain out of scope.
 
 ## Client architecture
 
@@ -111,4 +112,5 @@ accessible.
 - Administrative controls
 - Approved payment infrastructure
 
-These modules are architectural targets, not implemented functionality.
+The modules above are implemented unless explicitly identified as future or
+out-of-scope functionality. Payment infrastructure remains a future module.

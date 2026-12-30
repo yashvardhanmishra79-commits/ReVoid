@@ -5,7 +5,7 @@ Free Fire MAX (FFM), and configurable tournament formats.
 
 ## Milestone 3 status
 
-This repository contains the project foundation and authentication/user-account foundation:
+Current implemented capabilities include:
 
 - React + Vite frontend with Tailwind CSS and initial routes
 - Express + Mongoose backend with environment validation, liveness and readiness

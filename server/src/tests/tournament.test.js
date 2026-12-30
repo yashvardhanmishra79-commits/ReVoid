@@ -392,8 +392,8 @@ test('capacity reservation races allow only maxParticipants registered', async (
   assert.equal(cancelResponse.status, 200)
   assert.equal((await Tournament.findById(tournament._id)).registeredCount, 0)
 
-  const admin = await User.findOne({ username: 'tournament_admin' }).select('+authSessionVersion')
-  const adminJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
+  const adminSessionUser = await User.findOne({ username: 'tournament_admin' }).select('+authSessionVersion')
+  const adminJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(adminSessionUser)]])
   const promoteResponse = await request(
     adminJar,
     '/api/v1/tournaments/admin/registrations/' + waitlistedRegistration._id + '/status',
