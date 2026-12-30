@@ -29,7 +29,8 @@ const baseEnvironment = {
   CLOUDINARY_CLOUD_NAME: 'revoid',
   CLOUDINARY_API_KEY: '123456789',
   CLOUDINARY_API_SECRET: 'cloudinary-test-secret',
-  CLOUDINARY_UPLOAD_PRESET: 'revoid_profile_signed',
+  CLOUDINARY_AVATAR_UPLOAD_PRESET: 'revoid_avatar_signed',
+  CLOUDINARY_BANNER_UPLOAD_PRESET: 'revoid_banner_signed',
 }
 
 test('production rejects insecure cookie settings', () => {
@@ -88,7 +89,7 @@ test('production requires a real email provider and complete image storage crede
 test('Cloudinary credentials and signed upload preset must be configured together', () => {
   const result = environmentSchema.safeParse({
     ...baseEnvironment,
-    CLOUDINARY_UPLOAD_PRESET: '',
+    CLOUDINARY_BANNER_UPLOAD_PRESET: '',
   })
 
   assert.equal(result.success, false)

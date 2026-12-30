@@ -42,7 +42,8 @@ Set these variables in the API host's secret/environment settings:
 | CLOUDINARY_CLOUD_NAME | Cloudinary cloud name |
 | CLOUDINARY_API_KEY | Cloudinary API key |
 | CLOUDINARY_API_SECRET | Cloudinary API secret stored as a secret |
-| CLOUDINARY_UPLOAD_PRESET | Signed Cloudinary preset with image-only formats and 5 MB limit |
+| CLOUDINARY_AVATAR_UPLOAD_PRESET | Signed avatar preset with image-only formats and 5 MB limit |
+| CLOUDINARY_BANNER_UPLOAD_PRESET | Signed banner preset with image-only formats and 5 MB limit |
 
 Generate independent application secrets with a cryptographically secure secret
 generator, for example openssl rand -base64 48. Never reuse the same value for
@@ -82,7 +83,7 @@ topology. Do not guess a hop count and do not set it to true.
 The API signs upload parameters for the authenticated player. The browser uploads
 directly to Cloudinary; the Cloudinary API secret never leaves the server.
 
-Create a signed Cloudinary upload preset and set CLOUDINARY_UPLOAD_PRESET. Configure the preset so it:
+Create two signed Cloudinary upload presets and set CLOUDINARY_AVATAR_UPLOAD_PRESET and CLOUDINARY_BANNER_UPLOAD_PRESET. Configure both presets so they:
 - accepts only JPG, PNG and WebP images;
 - enforces a 5 MB maximum file size;
 - disallows arbitrary file types and raw uploads;
@@ -90,7 +91,7 @@ Create a signed Cloudinary upload preset and set CLOUDINARY_UPLOAD_PRESET. Confi
 - does not permit unsigned uploads.
 
 The application requests signed uploads for a per-player avatar or banner public
-ID and applies server-selected transformations. Configure Cloudinary account
+ID. Each preset applies its approved transformation. Configure Cloudinary account
 limits as an additional safeguard. The browser's file-size check is usability
 validation, not a security boundary.
 

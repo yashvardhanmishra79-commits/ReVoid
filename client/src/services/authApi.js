@@ -49,17 +49,14 @@ export async function uploadProfileImage(file, kind) {
   formData.append('api_key', signature.apiKey)
   formData.append('timestamp', String(signature.timestamp))
   formData.append('signature', signature.signature)
-  formData.append('folder', signature.folder)
   formData.append('public_id', signature.publicId)
-  formData.append('overwrite', String(signature.overwrite))
-  formData.append('transformation', signature.transformation)
   formData.append('upload_preset', signature.uploadPreset)
 
   const uploadResponse = await axios.post(signature.uploadUrl, formData, {
     timeout: 30_000,
   })
   const secureUrl = uploadResponse.data?.secure_url
-  const expectedPublicId = signature.folder + '/' + signature.publicId
+  const uploadedPublicId = uploadResponse.data?.public_id
 
   let uploadedUrl
 
@@ -73,7 +70,8 @@ export async function uploadProfileImage(file, kind) {
     uploadedUrl.protocol !== 'https:' ||
     uploadedUrl.hostname !== 'res.cloudinary.com' ||
     !uploadedUrl.pathname.startsWith('/' + signature.cloudName + '/image/upload/') ||
-    uploadResponse.data?.public_id !== expectedPublicId
+    typeof uploadedPublicId !== 'string' ||
+    !uploadedPublicId.endsWith(signature.publicId)
   ) {
     throw new Error('Image provider returned an unexpected image URL')
   }

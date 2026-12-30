@@ -84,7 +84,7 @@ rate limiting. JSON and URL-encoded bodies are limited to 10 KB.
 
 ## Profile media
 
-Avatar and banner uploads use signed Cloudinary upload parameters. The API signs a fixed folder, per-user public ID and server-selected transformation. The client cannot choose another user's public ID or the transformation. Cloudinary must enforce image-only formats and a 5 MB upload limit through account/upload-preset restrictions; browser-side checks are not a security boundary.
+Avatar and banner uploads use signed Cloudinary upload parameters. The API signs only a server-selected signed upload preset, timestamp and per-user public ID. Each preset fixes its folder, accepted image formats, size limit and transformation. The client cannot choose another user's public ID or override preset policy. Cloudinary must enforce image-only formats and a 5 MB upload limit through account/upload-preset restrictions; browser-side checks are not a security boundary.
 
 ## Unified player profile
 

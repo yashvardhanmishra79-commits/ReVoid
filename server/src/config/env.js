@@ -187,7 +187,8 @@ export const environmentSchema = z
       .preprocess((value) => (value === '' ? undefined : value), z.string().trim().regex(/^[a-z0-9-]+$/i).optional()),
     CLOUDINARY_API_KEY: optionalText,
     CLOUDINARY_API_SECRET: optionalText,
-    CLOUDINARY_UPLOAD_PRESET: optionalText,
+    CLOUDINARY_AVATAR_UPLOAD_PRESET: optionalText,
+    CLOUDINARY_BANNER_UPLOAD_PRESET: optionalText,
   })
   .superRefine((value, context) => {
     if ((value.AUTH_COOKIE_DOMAIN || value.CSRF_COOKIE_DOMAIN) && !value.ALLOW_COOKIE_DOMAIN) {
@@ -262,7 +263,8 @@ export const environmentSchema = z
       value.CLOUDINARY_CLOUD_NAME,
       value.CLOUDINARY_API_KEY,
       value.CLOUDINARY_API_SECRET,
-      value.CLOUDINARY_UPLOAD_PRESET,
+      value.CLOUDINARY_AVATAR_UPLOAD_PRESET,
+      value.CLOUDINARY_BANNER_UPLOAD_PRESET,
     ]
     const configuredCloudinaryValues = cloudinaryValues.filter(Boolean).length
 
@@ -270,7 +272,7 @@ export const environmentSchema = z
       context.addIssue({
         code: 'custom',
         path: ['CLOUDINARY_CLOUD_NAME'],
-        message: 'Configure all four Cloudinary variables together',
+        message: 'Configure all five Cloudinary variables together',
       })
     }
 

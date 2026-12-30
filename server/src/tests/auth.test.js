@@ -731,11 +731,13 @@ test('profile media signatures are authenticated, CSRF-protected and scoped to t
   const originalCloudName = process.env.CLOUDINARY_CLOUD_NAME
   const originalApiKey = process.env.CLOUDINARY_API_KEY
   const originalApiSecret = process.env.CLOUDINARY_API_SECRET
-  const originalUploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET
+  const originalAvatarPreset = process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET
+  const originalBannerPreset = process.env.CLOUDINARY_BANNER_UPLOAD_PRESET
   process.env.CLOUDINARY_CLOUD_NAME = 'revoidtest'
   process.env.CLOUDINARY_API_KEY = '123456789'
   process.env.CLOUDINARY_API_SECRET = 'cloudinary-test-secret'
-  process.env.CLOUDINARY_UPLOAD_PRESET = 'revoid_profile_signed'
+  process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET = 'revoid_avatar_signed'
+  process.env.CLOUDINARY_BANNER_UPLOAD_PRESET = 'revoid_banner_signed'
 
   try {
     const jar = new Map()
@@ -775,8 +777,10 @@ test('profile media signatures are authenticated, CSRF-protected and scoped to t
     else process.env.CLOUDINARY_API_KEY = originalApiKey
     if (originalApiSecret === undefined) delete process.env.CLOUDINARY_API_SECRET
     else process.env.CLOUDINARY_API_SECRET = originalApiSecret
-    if (originalUploadPreset === undefined) delete process.env.CLOUDINARY_UPLOAD_PRESET
-    else process.env.CLOUDINARY_UPLOAD_PRESET = originalUploadPreset
+    if (originalAvatarPreset === undefined) delete process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET
+    else process.env.CLOUDINARY_AVATAR_UPLOAD_PRESET = originalAvatarPreset
+    if (originalBannerPreset === undefined) delete process.env.CLOUDINARY_BANNER_UPLOAD_PRESET
+    else process.env.CLOUDINARY_BANNER_UPLOAD_PRESET = originalBannerPreset
   }
 })
 
