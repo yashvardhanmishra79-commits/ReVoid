@@ -276,7 +276,7 @@ Logout requires authentication and increments `authSessionVersion`. This invalid
 all JWT sessions for that user, including copied JWTs. Password change and reset
 also increment the version. Browser cookie clearing alone is not revocation.
 
-## Production deployment
+## Production deployment and release validation
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the production environment,
 Cloudinary image uploads, email delivery, cookie topology, health checks and
