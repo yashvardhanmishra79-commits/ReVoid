@@ -15,7 +15,10 @@ const secureImageUrl = (field) =>
       .trim()
       .url(field + ' must be a valid URL')
       .max(2048)
-      .refine(isCloudinaryImageUrl, field + ' must be an image hosted by the configured Cloudinary account')
+      .refine(
+        isCloudinaryImageUrl,
+        field + ' must be an image hosted by the configured Cloudinary account',
+      )
       .nullable()
       .optional(),
   )

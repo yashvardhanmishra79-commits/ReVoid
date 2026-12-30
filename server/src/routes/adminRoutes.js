@@ -15,11 +15,8 @@ import {
   validateQuery,
   validateRequest,
 } from '../middleware/validateRequest.js'
-import {
-  listAdminUsersQuerySchema,
-  updateUserRoleSchema,
-  updateUserStatusSchema,
-} from '../validators/tournamentValidators.js'
+import { updateUserRoleSchema, updateUserStatusSchema } from '../validators/tournamentValidators.js'
+import { listUsersQuerySchema } from '../validators/adminValidators.js'
 
 const router = Router()
 
@@ -29,7 +26,7 @@ router.get(
   '/users',
   authenticate,
   requireRole('SUPER_ADMIN'),
-  validateQuery(listAdminUsersQuerySchema),
+  validateQuery(listUsersQuerySchema),
   users,
 )
 router.patch(
