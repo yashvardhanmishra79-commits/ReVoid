@@ -45,7 +45,7 @@ export const createTournamentSchema = createTournamentBaseSchema
   })
   .refine((value) => value.registrationEndsAt <= value.startAt, {
     path: ['registrationEndsAt'],
-    message: 'Registration end must be before tournament start',
+    message: 'Registration must close on or before the tournament start time',
   })
   .refine((value) => value.entryFee === 0, {
     path: ['entryFee'],
@@ -54,10 +54,22 @@ export const createTournamentSchema = createTournamentBaseSchema
 
 const tournamentQuerySchema = z
   .object({
-    search: z.string().trim().max(80).optional(),
-    status: z.enum(['UPCOMING', 'REGISTRATION_OPEN', 'ONGOING', 'COMPLETED']).optional(),
-    gameCompatibility: z.enum(['FFI', 'FFM', 'BOTH']).optional(),
-    mode: z.enum(['SOLO', 'DUO', 'SQUAD', 'CLASH_SQUAD']).optional(),
+    search: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().trim().max(80).optional(),
+    ),
+    status: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.enum(['UPCOMING', 'REGISTRATION_OPEN', 'ONGOING', 'COMPLETED']).optional(),
+    ),
+    gameCompatibility: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.enum(['FFI', 'FFM', 'BOTH']).optional(),
+    ),
+    mode: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.enum(['SOLO', 'DUO', 'SQUAD', 'CLASH_SQUAD']).optional(),
+    ),
     page: z.coerce.number().int().min(1).max(10000).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(100),
   })

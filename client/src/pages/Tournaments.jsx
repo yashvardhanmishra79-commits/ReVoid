@@ -93,7 +93,7 @@ export default function Tournaments() {
           aria-label="Filter tournaments by status"
           className="min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-4 text-sm text-[#F5F3FF]"
         >
-          <option value="">All statuses</option>
+          <option value="">All public statuses</option>
           <option value="UPCOMING">Upcoming</option>
           <option value="REGISTRATION_OPEN">Registration open</option>
           <option value="ONGOING">Ongoing</option>

@@ -1,7 +1,12 @@
 import { api } from './api.js'
 
 export async function getTournaments(params = {}) {
-  const response = await api.get('/tournaments', { params })
+  const normalizedParams = Object.fromEntries(
+    Object.entries(params).filter(
+      ([, value]) => value !== '' && value !== null && value !== undefined,
+    ),
+  )
+  const response = await api.get('/tournaments', { params: normalizedParams })
   return response.data.tournaments
 }
 

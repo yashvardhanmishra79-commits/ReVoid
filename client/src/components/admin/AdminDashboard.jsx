@@ -8,13 +8,26 @@ import {
   getAdminOverview,
   getAdminUsers,
   getAdminTournaments,
+  getTournamentMatches,
   getTournamentRegistrations,
   saveMatchResults,
+  updateMatch,
   updateAdminUserRole,
   updateAdminUserStatus,
   updateRegistrationStatus,
   updateTournament,
 } from '../../services/tournamentApi.js'
+
+function toDateTimeLocalValue(value) {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
+function toIsoDateTime(value) {
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null
+}
 
 export function AdminDashboard() {
   const [tab, setTab] = useState('overview')
@@ -25,6 +38,15 @@ export function AdminDashboard() {
   const [participants, setParticipants] = useState([])
   const [participantsTournamentId, setParticipantsTournamentId] = useState('')
   const [participantsLoading, setParticipantsLoading] = useState(false)
+  const [scheduleEdits, setScheduleEdits] = useState({})
+  const [updatingScheduleId, setUpdatingScheduleId] = useState('')
+  const [matchManagementTournaments, setMatchManagementTournaments] = useState([])
+  const [managedMatches, setManagedMatches] = useState([])
+  const [matchScheduleEdits, setMatchScheduleEdits] = useState({})
+  const [matchRegistrations, setMatchRegistrations] = useState([])
+  const [selectedMatchTournamentId, setSelectedMatchTournamentId] = useState('')
+  const [loadingMatchManagement, setLoadingMatchManagement] = useState(false)
+  const [updatingMatchId, setUpdatingMatchId] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
@@ -62,6 +84,11 @@ export function AdminDashboard() {
     kills: 0,
     points: 0,
   })
+
+  const selectedMatchTournament = matchManagementTournaments.find(
+    (tournament) => tournament.id === selectedMatchTournamentId,
+  )
+  const matchTournamentMatches = managedMatches
 
   async function loadOverview() {
     setLoading(true)
@@ -117,6 +144,63 @@ export function AdminDashboard() {
     }
   }
 
+  const loadMatchManagement = useCallback(async (tournamentId) => {
+    setSelectedMatchTournamentId(tournamentId)
+    setMatchForm((current) => ({ ...current, tournamentId }))
+    setMatchScheduleEdits({})
+    setResultForm((current) => ({ ...current, matchId: '', registrationId: '' }))
+    if (!tournamentId) {
+      setManagedMatches([])
+      setMatchRegistrations([])
+      return
+    }
+
+    setLoadingMatchManagement(true)
+    setError('')
+    try {
+      const [matches, registrations] = await Promise.all([
+        getTournamentMatches(tournamentId),
+        getTournamentRegistrations(tournamentId),
+      ])
+      setManagedMatches(matches)
+      setMatchRegistrations(registrations)
+      setResultForm((current) => ({
+        ...current,
+        matchId: matches[0]?.id ?? '',
+        registrationId:
+          registrations.find((registration) => registration.status === 'REGISTERED')?.id ?? '',
+      }))
+    } catch (requestError) {
+      setManagedMatches([])
+      setMatchRegistrations([])
+      setError(getApiErrorMessage(requestError, 'Unable to load tournament match information'))
+    } finally {
+      setLoadingMatchManagement(false)
+    }
+  }, [])
+
+  const loadMatchManagementTournaments = useCallback(async () => {
+    setLoadingMatchManagement(true)
+    setError('')
+    try {
+      const availableTournaments = await getAdminTournaments({ limit: 100 })
+      setMatchManagementTournaments(availableTournaments)
+      const nextTournamentId = availableTournaments.some(
+        (tournament) => tournament.id === selectedMatchTournamentId,
+      )
+        ? selectedMatchTournamentId
+        : (availableTournaments[0]?.id ?? '')
+      await loadMatchManagement(nextTournamentId)
+    } catch (requestError) {
+      setMatchManagementTournaments([])
+      setManagedMatches([])
+      setMatchRegistrations([])
+      setError(getApiErrorMessage(requestError, 'Unable to load tournaments for match management'))
+    } finally {
+      setLoadingMatchManagement(false)
+    }
+  }, [loadMatchManagement, selectedMatchTournamentId])
+
   useEffect(() => {
     const timer = setTimeout(() => {
       if (tab === 'overview') {
@@ -127,13 +211,15 @@ export function AdminDashboard() {
         void loadUsers()
       } else if (tab === 'audit') {
         void loadAudit()
+      } else if (tab === 'matches') {
+        void loadMatchManagementTournaments()
       }
     }, 0)
 
     return () => {
       clearTimeout(timer)
     }
-  }, [tab, loadUsers, userSearch, userActiveFilter, userPage])
+  }, [tab, loadUsers, loadMatchManagementTournaments, userSearch, userActiveFilter, userPage])
 
   function updateForm(event) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -143,14 +229,24 @@ export function AdminDashboard() {
     event.preventDefault()
     setError('')
     setSuccess('')
+    const startAt = toIsoDateTime(form.startAt)
+    const registrationEndsAt = toIsoDateTime(form.registrationEndsAt)
+    if (!startAt || !registrationEndsAt) {
+      setError('Enter both a tournament start time and a registration closing time.')
+      return
+    }
+    if (registrationEndsAt > startAt) {
+      setError('Registration must close on or before the tournament start time.')
+      return
+    }
     setLoading(true)
     try {
       await createTournament({
         ...form,
         maxParticipants: Number(form.maxParticipants),
         entryFee: Number(form.entryFee),
-        startAt: new Date(form.startAt).toISOString(),
-        registrationEndsAt: new Date(form.registrationEndsAt).toISOString(),
+        startAt,
+        registrationEndsAt,
       })
       setSuccess('Tournament created.')
       await loadTournaments()
@@ -174,6 +270,43 @@ export function AdminDashboard() {
       setError(getApiErrorMessage(requestError, 'Unable to update tournament'))
     } finally {
       setUpdatingTournamentId('')
+    }
+  }
+
+  function tournamentScheduleDraft(tournament) {
+    return (
+      scheduleEdits[tournament.id] ?? {
+        startAt: toDateTimeLocalValue(tournament.startAt),
+        registrationEndsAt: toDateTimeLocalValue(tournament.registrationEndsAt),
+      }
+    )
+  }
+
+  async function saveTournamentSchedule(tournament) {
+    const draft = tournamentScheduleDraft(tournament)
+    const startAt = toIsoDateTime(draft.startAt)
+    const registrationEndsAt = toIsoDateTime(draft.registrationEndsAt)
+    if (!startAt || !registrationEndsAt) {
+      setError('Enter both a tournament start time and a registration closing time.')
+      return
+    }
+    if (registrationEndsAt > startAt) {
+      setError('Registration must close on or before the tournament start time.')
+      return
+    }
+
+    setError('')
+    setSuccess('')
+    setUpdatingScheduleId(tournament.id)
+    try {
+      await updateTournament(tournament.id, { startAt, registrationEndsAt })
+      setScheduleEdits((current) => ({ ...current, [tournament.id]: draft }))
+      await loadTournaments()
+      setSuccess('Tournament schedule updated.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to update tournament schedule'))
+    } finally {
+      setUpdatingScheduleId('')
     }
   }
 
@@ -227,16 +360,23 @@ export function AdminDashboard() {
   async function submitMatch(event) {
     event.preventDefault()
     if (submittingMatch) return
+    if (!selectedMatchTournamentId) {
+      setError('Choose the tournament this match belongs to.')
+      return
+    }
     setError('')
     setSuccess('')
     setSubmittingMatch(true)
     try {
-      await createMatch(matchForm.tournamentId, {
+      await createMatch(selectedMatchTournamentId, {
         stage: matchForm.stage,
         matchNumber: Number(matchForm.matchNumber),
         scheduledAt: new Date(matchForm.scheduledAt).toISOString(),
       })
-      setSuccess('Match created.')
+      await loadMatchManagement(selectedMatchTournamentId)
+      setSuccess(
+        `${selectedMatchTournament?.title}: ${matchForm.stage}, match ${matchForm.matchNumber} scheduled.`,
+      )
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to create match'))
     } finally {
@@ -259,11 +399,51 @@ export function AdminDashboard() {
           points: Number(resultForm.points),
         },
       ])
-      setSuccess('Match result saved.')
+      await loadMatchManagement(selectedMatchTournamentId)
+      setSuccess('Result saved for this tournament registration and added to tournament standings.')
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to save result'))
     } finally {
       setSubmittingResult(false)
+    }
+  }
+
+  async function changeMatchStatus(matchId, status) {
+    const currentMatch = managedMatches.find((match) => match.id === matchId)
+    if (!currentMatch || currentMatch.status === status || updatingMatchId === matchId) return
+    setError('')
+    setSuccess('')
+    setUpdatingMatchId(matchId)
+    try {
+      await updateMatch(matchId, { status })
+      await loadMatchManagement(selectedMatchTournamentId)
+      setSuccess('Tournament match status updated.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to update tournament match'))
+    } finally {
+      setUpdatingMatchId('')
+    }
+  }
+
+  async function saveMatchSchedule(match) {
+    const scheduledAt = toIsoDateTime(
+      matchScheduleEdits[match.id] ?? toDateTimeLocalValue(match.scheduledAt),
+    )
+    if (!scheduledAt) {
+      setError('Enter a valid scheduled match time.')
+      return
+    }
+    setError('')
+    setSuccess('')
+    setUpdatingMatchId(match.id)
+    try {
+      await updateMatch(match.id, { scheduledAt })
+      await loadMatchManagement(selectedMatchTournamentId)
+      setSuccess('Tournament match schedule updated.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Unable to update match schedule'))
+    } finally {
+      setUpdatingMatchId('')
     }
   }
 
@@ -302,7 +482,7 @@ export function AdminDashboard() {
             aria-pressed={tab === name}
             className={`min-h-11 rounded-xl border px-4 py-2 text-sm ${tab === name ? 'border-[#8B5CF6] bg-[#8B5CF6]/15 text-[#C4B5FD]' : 'border-[#272733] text-[#A1A1AA]'}`}
           >
-            {name[0].toUpperCase() + name.slice(1)}
+            {name === 'matches' ? 'Tournament matches' : name[0].toUpperCase() + name.slice(1)}
           </button>
         ))}
       </div>
@@ -345,6 +525,11 @@ export function AdminDashboard() {
                 <p className="mt-2 text-sm text-[#A1A1AA]">
                   {tournament.status} · {tournament.mode} · {tournament.gameCompatibility}
                 </p>
+                <p className="mt-3 text-sm text-[#A1A1AA]">
+                  Tournament starts: {new Date(tournament.startAt).toLocaleString()}
+                  <br />
+                  Registration closes: {new Date(tournament.registrationEndsAt).toLocaleString()}
+                </p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <label className="flex min-h-11 items-center gap-2 rounded-xl border border-[#272733] px-3 text-xs text-[#A1A1AA]">
                     Status
@@ -383,6 +568,63 @@ export function AdminDashboard() {
                     Participants
                   </button>
                 </div>
+                <details className="mt-4 rounded-xl border border-[#272733] p-4">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    Edit tournament dates
+                  </summary>
+                  <div className="mt-4 space-y-3">
+                    <label className="block text-sm text-[#A1A1AA]">
+                      Tournament start date and time
+                      <span className="mt-1 block text-xs">
+                        When the tournament is scheduled to begin.
+                      </span>
+                      <input
+                        type="datetime-local"
+                        value={tournamentScheduleDraft(tournament).startAt}
+                        onChange={(event) =>
+                          setScheduleEdits((current) => ({
+                            ...current,
+                            [tournament.id]: {
+                              ...tournamentScheduleDraft(tournament),
+                              startAt: event.target.value,
+                            },
+                          }))
+                        }
+                        className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-3 text-[#F5F3FF]"
+                      />
+                    </label>
+                    <label className="block text-sm text-[#A1A1AA]">
+                      Registration closing date and time
+                      <span className="mt-1 block text-xs">
+                        Players must register by this time; it must be on or before the tournament
+                        start.
+                      </span>
+                      <input
+                        type="datetime-local"
+                        max={tournamentScheduleDraft(tournament).startAt || undefined}
+                        value={tournamentScheduleDraft(tournament).registrationEndsAt}
+                        onChange={(event) =>
+                          setScheduleEdits((current) => ({
+                            ...current,
+                            [tournament.id]: {
+                              ...tournamentScheduleDraft(tournament),
+                              registrationEndsAt: event.target.value,
+                            },
+                          }))
+                        }
+                        className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-3 text-[#F5F3FF]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={updatingScheduleId === tournament.id}
+                      onClick={() => saveTournamentSchedule(tournament)}
+                      className="min-h-11 rounded-xl border border-[#272733] px-4 text-sm disabled:opacity-60"
+                    >
+                      {updatingScheduleId === tournament.id ? 'Saving dates…' : 'Save dates'}
+                    </button>
+                  </div>
+                </details>
               </div>
             ))}
           </div>
@@ -444,24 +686,33 @@ export function AdminDashboard() {
               <option>DRAFT</option>
               <option>UPCOMING</option>
             </select>
-            <input
-              name="startAt"
-              type="datetime-local"
-              value={form.startAt}
-              onChange={updateForm}
-              aria-label="Tournament start date and time"
-              required
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
-            <input
-              name="registrationEndsAt"
-              type="datetime-local"
-              value={form.registrationEndsAt}
-              onChange={updateForm}
-              aria-label="Registration closing date and time"
-              required
-              className="min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-            />
+            <label className="block text-sm text-[#A1A1AA]">
+              Tournament start date and time
+              <span className="mt-1 block text-xs">When the tournament is scheduled to begin.</span>
+              <input
+                name="startAt"
+                type="datetime-local"
+                value={form.startAt}
+                onChange={updateForm}
+                required
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+              />
+            </label>
+            <label className="block text-sm text-[#A1A1AA]">
+              Registration closing date and time
+              <span className="mt-1 block text-xs">
+                Players must register by this time; it must be on or before the tournament start.
+              </span>
+              <input
+                name="registrationEndsAt"
+                type="datetime-local"
+                max={form.startAt || undefined}
+                value={form.registrationEndsAt}
+                onChange={updateForm}
+                required
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+              />
+            </label>
             <input
               name="maxParticipants"
               type="number"
@@ -681,112 +932,265 @@ export function AdminDashboard() {
         </div>
       ) : null}
       {tab === 'matches' ? (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <form onSubmit={submitMatch} className="card-border space-y-4 rounded-2xl p-5 sm:p-6">
-            <h2 className="text-xl font-semibold">Create match</h2>
-            <label className="block text-sm text-[#A1A1AA]">
-              Tournament ID
-              <input
-                value={matchForm.tournamentId}
-                onChange={(event) =>
-                  setMatchForm((current) => ({ ...current, tournamentId: event.target.value }))
-                }
-                required
-                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-              />
-            </label>
-            <label className="block text-sm text-[#A1A1AA]">
-              Stage
-              <input
-                value={matchForm.stage}
-                onChange={(event) =>
-                  setMatchForm((current) => ({ ...current, stage: event.target.value }))
-                }
-                required
-                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-              />
-            </label>
-            <label className="block text-sm text-[#A1A1AA]">
-              Match number
-              <input
-                type="number"
-                min="1"
-                value={matchForm.matchNumber}
-                onChange={(event) =>
-                  setMatchForm((current) => ({ ...current, matchNumber: event.target.value }))
-                }
-                required
-                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-              />
-            </label>
-            <label className="block text-sm text-[#A1A1AA]">
-              Scheduled at
-              <input
-                type="datetime-local"
-                value={matchForm.scheduledAt}
-                onChange={(event) =>
-                  setMatchForm((current) => ({ ...current, scheduledAt: event.target.value }))
-                }
-                required
-                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={submittingMatch}
-              className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+        <section aria-labelledby="tournament-matches-heading">
+          <h2 id="tournament-matches-heading" className="text-xl font-semibold">
+            Tournament match management
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm text-[#A1A1AA]">
+            Schedule matches within a tournament and record each registered player or team&apos;s
+            placement, kills and points. Saved results contribute to tournament standings. Matches
+            do not assign participants or generate brackets automatically.
+          </p>
+          <label className="mt-5 block max-w-xl text-sm text-[#A1A1AA]">
+            Tournament
+            <select
+              value={selectedMatchTournamentId}
+              onChange={(event) => void loadMatchManagement(event.target.value)}
+              disabled={loadingMatchManagement || matchManagementTournaments.length === 0}
+              className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF] disabled:opacity-60"
             >
-              {submittingMatch ? 'Creating match…' : 'Create match'}
-            </button>
-          </form>
-          <form onSubmit={submitResult} className="card-border space-y-4 rounded-2xl p-5 sm:p-6">
-            <h2 className="text-xl font-semibold">Save match result</h2>
-            <label className="block text-sm text-[#A1A1AA]">
-              Match ID
-              <input
-                value={resultForm.matchId}
-                onChange={(event) =>
-                  setResultForm((current) => ({ ...current, matchId: event.target.value }))
-                }
-                required
-                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-              />
-            </label>
-            <label className="block text-sm text-[#A1A1AA]">
-              Registration ID
-              <input
-                value={resultForm.registrationId}
-                onChange={(event) =>
-                  setResultForm((current) => ({ ...current, registrationId: event.target.value }))
-                }
-                required
-                className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-              />
-            </label>
-            {['placement', 'kills', 'points'].map((field) => (
-              <label key={field} className="block text-sm capitalize text-[#A1A1AA]">
-                {field}
-                <input
-                  type="number"
-                  min={field === 'placement' ? 1 : 0}
-                  value={resultForm[field]}
-                  onChange={(event) =>
-                    setResultForm((current) => ({ ...current, [field]: event.target.value }))
-                  }
-                  required
-                  className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
-                />
-              </label>
-            ))}
-            <button
-              type="submit"
-              disabled={submittingResult}
-              className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
-            >
-              {submittingResult ? 'Saving result…' : 'Save result'}
-            </button>
-          </form>
-        </div>
+              <option value="">
+                {matchManagementTournaments.length
+                  ? 'Choose a tournament'
+                  : 'No tournaments available'}
+              </option>
+              {matchManagementTournaments.map((tournament) => (
+                <option key={tournament.id} value={tournament.id}>
+                  {tournament.title} ({tournament.status})
+                </option>
+              ))}
+            </select>
+          </label>
+          {loadingMatchManagement ? (
+            <p role="status" className="mt-4 text-sm text-[#A1A1AA]">
+              Loading tournament matches?
+            </p>
+          ) : null}
+          {!loadingMatchManagement && selectedMatchTournamentId ? (
+            <div className="mt-5 grid gap-6 lg:grid-cols-2">
+              <form onSubmit={submitMatch} className="card-border space-y-4 rounded-2xl p-5 sm:p-6">
+                <h3 className="text-lg font-semibold">Schedule a match</h3>
+                <p className="text-sm text-[#A1A1AA]">
+                  This match will belong to {selectedMatchTournament?.title}.
+                </p>
+                <label className="block text-sm text-[#A1A1AA]">
+                  Stage
+                  <input
+                    value={matchForm.stage}
+                    onChange={(event) =>
+                      setMatchForm((current) => ({ ...current, stage: event.target.value }))
+                    }
+                    required
+                    maxLength={80}
+                    className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+                  />
+                </label>
+                <label className="block text-sm text-[#A1A1AA]">
+                  Match number
+                  <input
+                    type="number"
+                    min="1"
+                    value={matchForm.matchNumber}
+                    onChange={(event) =>
+                      setMatchForm((current) => ({ ...current, matchNumber: event.target.value }))
+                    }
+                    required
+                    className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+                  />
+                </label>
+                <label className="block text-sm text-[#A1A1AA]">
+                  Scheduled date and time
+                  <input
+                    type="datetime-local"
+                    value={matchForm.scheduledAt}
+                    onChange={(event) =>
+                      setMatchForm((current) => ({ ...current, scheduledAt: event.target.value }))
+                    }
+                    required
+                    className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-[#F5F3FF]"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={submittingMatch || !matchForm.scheduledAt}
+                  className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {submittingMatch ? 'Creating match?' : 'Schedule match'}
+                </button>
+              </form>
+              <form
+                onSubmit={submitResult}
+                className="card-border space-y-4 rounded-2xl p-5 sm:p-6"
+              >
+                <h3 className="text-lg font-semibold">Record a match result</h3>
+                <p className="text-sm text-[#A1A1AA]">
+                  Choose a registered player or team from this tournament.
+                </p>
+                <label className="block text-sm text-[#A1A1AA]">
+                  Match
+                  <select
+                    value={resultForm.matchId}
+                    onChange={(event) =>
+                      setResultForm((current) => ({ ...current, matchId: event.target.value }))
+                    }
+                    required
+                    disabled={matchTournamentMatches.length === 0}
+                    className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-3 text-[#F5F3FF]"
+                  >
+                    <option value="">Choose a match</option>
+                    {matchTournamentMatches.map((match) => (
+                      <option key={match.id} value={match.id}>
+                        {match.stage} ? Match {match.matchNumber}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-sm text-[#A1A1AA]">
+                  Player or team
+                  <select
+                    value={resultForm.registrationId}
+                    onChange={(event) =>
+                      setResultForm((current) => ({
+                        ...current,
+                        registrationId: event.target.value,
+                      }))
+                    }
+                    required
+                    disabled={
+                      !matchRegistrations.some(
+                        (registration) => registration.status === 'REGISTERED',
+                      )
+                    }
+                    className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-3 text-[#F5F3FF]"
+                  >
+                    <option value="">Choose a registered player or team</option>
+                    {matchRegistrations
+                      .filter((registration) => registration.status === 'REGISTERED')
+                      .map((registration) => (
+                        <option key={registration.id} value={registration.id}>
+                          {registration.teamName ||
+                            registration.user?.displayName ||
+                            registration.user?.username ||
+                            'Registered player'}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                {!matchRegistrations.some(
+                  (registration) => registration.status === 'REGISTERED',
+                ) ? (
+                  <p className="text-xs text-[#A1A1AA]">
+                    No registered players or teams are available yet. Approve a tournament
+                    registration before recording results.
+                  </p>
+                ) : null}
+                <div className="grid grid-cols-3 gap-3">
+                  {['placement', 'kills', 'points'].map((field) => (
+                    <label key={field} className="block text-sm capitalize text-[#A1A1AA]">
+                      {field}
+                      <input
+                        type="number"
+                        min={field === 'placement' ? 1 : 0}
+                        value={resultForm[field]}
+                        onChange={(event) =>
+                          setResultForm((current) => ({ ...current, [field]: event.target.value }))
+                        }
+                        required
+                        className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-3 text-[#F5F3FF]"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="submit"
+                  disabled={submittingResult || !resultForm.matchId || !resultForm.registrationId}
+                  className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {submittingResult ? 'Saving result?' : 'Save result'}
+                </button>
+              </form>
+            </div>
+          ) : null}
+          {!loadingMatchManagement &&
+          selectedMatchTournamentId &&
+          matchTournamentMatches.length === 0 ? (
+            <p role="status" className="card-border mt-5 rounded-2xl p-5 text-sm text-[#A1A1AA]">
+              No matches are scheduled for {selectedMatchTournament?.title} yet.
+            </p>
+          ) : null}
+          {matchTournamentMatches.length > 0 ? (
+            <div className="mt-6 space-y-3">
+              {matchTournamentMatches.map((match) => (
+                <article key={match.id} className="card-border rounded-2xl p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold">
+                        {selectedMatchTournament?.title} ? {match.stage} ? Match {match.matchNumber}
+                      </h3>
+                      <p className="mt-1 text-sm text-[#A1A1AA]">
+                        Scheduled: {new Date(match.scheduledAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <label className="text-sm text-[#A1A1AA]">
+                      Status
+                      <select
+                        value={match.status}
+                        disabled={updatingMatchId === match.id}
+                        onChange={(event) => void changeMatchStatus(match.id, event.target.value)}
+                        className="ml-2 min-h-11 rounded-xl border border-[#272733] bg-[#09090D] px-3 text-[#F5F3FF]"
+                      >
+                        {['SCHEDULED', 'LIVE', 'COMPLETED', 'CANCELLED'].map((status) => (
+                          <option key={status}>{status}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <label className="min-w-0 flex-1 text-sm text-[#A1A1AA]">
+                      Scheduled date and time
+                      <input
+                        type="datetime-local"
+                        value={
+                          matchScheduleEdits[match.id] ?? toDateTimeLocalValue(match.scheduledAt)
+                        }
+                        onChange={(event) =>
+                          setMatchScheduleEdits((current) => ({
+                            ...current,
+                            [match.id]: event.target.value,
+                          }))
+                        }
+                        className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-3 text-[#F5F3FF]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={updatingMatchId === match.id}
+                      onClick={() => saveMatchSchedule(match)}
+                      className="min-h-11 rounded-xl border border-[#272733] px-4 text-sm disabled:opacity-60"
+                    >
+                      Save schedule
+                    </button>
+                  </div>
+                  <div className="mt-4 border-t border-[#272733] pt-3">
+                    <h4 className="text-sm font-medium">Recorded results</h4>
+                    {match.results?.length ? (
+                      <ul className="mt-2 space-y-1 text-sm text-[#A1A1AA]">
+                        {match.results.map((result) => (
+                          <li key={result.registrationId}>
+                            {result.participant}: place {result.placement}, {result.kills} kills,{' '}
+                            {result.points} points
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-sm text-[#A1A1AA]">No results recorded yet.</p>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : null}
+        </section>
       ) : null}
     </div>
   )

@@ -190,11 +190,11 @@ export default function TournamentDetail() {
                 <p className="mt-1 font-medium">{tournament.status}</p>
               </div>
               <div>
-                <p className="text-xs text-[#A1A1AA]">Starts</p>
+                <p className="text-xs text-[#A1A1AA]">Tournament starts</p>
                 <p className="mt-1 font-medium">{new Date(tournament.startAt).toLocaleString()}</p>
               </div>
               <div>
-                <p className="text-xs text-[#A1A1AA]">Registration ends</p>
+                <p className="text-xs text-[#A1A1AA]">Registration closes</p>
                 <p className="mt-1 font-medium">
                   {new Date(tournament.registrationEndsAt).toLocaleString()}
                 </p>

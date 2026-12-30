@@ -252,6 +252,16 @@ test('public tournament discovery, registration, matches and leaderboard', async
   const adminMatchesBody = await adminMatchesResponse.json()
   assert.equal(adminMatchesBody.matches[0].roomId, 'room-secret')
   assert.equal(adminMatchesBody.matches[0].roomPassword, 'password-secret')
+  assert.deepEqual(adminMatchesBody.matches[0].results, [
+    {
+      registrationId: registration._id.toString(),
+      participant: 'Tournament Player',
+      placement: 1,
+      kills: 5,
+      points: 20,
+    },
+  ])
+  assert.equal('results' in publicMatchesBody.matches[0], false)
 
   const leaderboardResponse = await fetch(
     `${baseUrl}/api/v1/tournaments/${tournament._id}/leaderboard`,
@@ -319,6 +329,167 @@ test('draft and cancelled tournaments are hidden from public APIs', async () => 
     `${baseUrl}/api/v1/tournaments/${cancelled._id}/leaderboard`,
   )
   assert.equal(leaderboardResponse.status, 404)
+})
+
+test('admins can manage matches for hidden tournaments while players cannot perform match operations', async () => {
+  const admin = await User.findOne({ username: 'tournament_admin' }).select('+authSessionVersion')
+  const player = await User.findOne({ username: 'tournament_player' }).select('+authSessionVersion')
+  const draft = await Tournament.create({
+    title: 'Match Admin Draft',
+    slug: 'match-admin-draft',
+    description: 'A draft tournament for authorized match management.',
+    gameCompatibility: 'FFI',
+    mode: 'SOLO',
+    status: 'DRAFT',
+    startAt: new Date(Date.now() + 86_400_000),
+    registrationEndsAt: new Date(Date.now() + 43_200_000),
+    maxParticipants: 12,
+    createdBy: admin._id,
+  })
+  const adminJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(admin)]])
+  const playerJar = new Map([[env.AUTH_COOKIE_NAME, issueAuthToken(player)]])
+
+  const createResponse = await request(adminJar, `/api/v1/tournaments/admin/${draft._id}/matches`, {
+    method: 'POST',
+    body: {
+      stage: 'Opening round',
+      matchNumber: 1,
+      scheduledAt: new Date(Date.now() + 90_000_000),
+    },
+    csrfToken: await csrfFor(adminJar),
+  })
+  assert.equal(createResponse.status, 201)
+  const createdMatch = (await createResponse.json()).match
+
+  const adminMatchesResponse = await request(adminJar, `/api/v1/tournaments/${draft._id}/matches`)
+  assert.equal(adminMatchesResponse.status, 200)
+  assert.equal((await adminMatchesResponse.json()).matches[0].id, createdMatch.id)
+
+  const playerReadResponse = await request(playerJar, `/api/v1/tournaments/${draft._id}/matches`)
+  assert.equal(playerReadResponse.status, 404)
+  const playerCreateResponse = await request(
+    playerJar,
+    `/api/v1/tournaments/admin/${draft._id}/matches`,
+    {
+      method: 'POST',
+      body: {
+        stage: 'Opening round',
+        matchNumber: 2,
+        scheduledAt: new Date(Date.now() + 90_000_000),
+      },
+      csrfToken: await csrfFor(playerJar),
+    },
+  )
+  assert.equal(playerCreateResponse.status, 403)
+  const playerUpdateResponse = await request(
+    playerJar,
+    `/api/v1/tournaments/admin/matches/${createdMatch.id}`,
+    {
+      method: 'PATCH',
+      body: { status: 'LIVE' },
+      csrfToken: await csrfFor(playerJar),
+    },
+  )
+  assert.equal(playerUpdateResponse.status, 403)
+  const playerResultsResponse = await request(
+    playerJar,
+    `/api/v1/tournaments/admin/matches/${createdMatch.id}/results`,
+    {
+      method: 'POST',
+      body: {
+        results: [
+          { registrationId: '507f1f77bcf86cd799439011', placement: 1, kills: 0, points: 0 },
+        ],
+      },
+      csrfToken: await csrfFor(playerJar),
+    },
+  )
+  assert.equal(playerResultsResponse.status, 403)
+})
+
+test('public All includes Upcoming and other published statuses without exposing hidden statuses', async () => {
+  const admin = await User.findOne({ username: 'tournament_admin' })
+  const now = Date.now()
+  const fixtures = [
+    { status: 'UPCOMING', gameCompatibility: 'FFI', mode: 'SOLO' },
+    { status: 'REGISTRATION_OPEN', gameCompatibility: 'FFM', mode: 'SOLO' },
+    { status: 'ONGOING', gameCompatibility: 'BOTH', mode: 'SOLO' },
+    { status: 'COMPLETED', gameCompatibility: 'FFI', mode: 'DUO' },
+    { status: 'DRAFT', gameCompatibility: 'FFI', mode: 'SOLO' },
+    { status: 'CANCELLED', gameCompatibility: 'FFI', mode: 'SOLO' },
+  ]
+  const tournaments = await Promise.all(
+    fixtures.map((fixture, index) =>
+      Tournament.create({
+        title: `Lifecycle Filter ${fixture.status}`,
+        slug: `lifecycle-filter-${fixture.status.toLowerCase()}`,
+        description: `Lifecycle filter fixture for ${fixture.status}.`,
+        ...fixture,
+        startAt: new Date(now + (index + 1) * 3_600_000),
+        registrationEndsAt: new Date(now + (index + 1) * 3_600_000 - 1_800_000),
+        maxParticipants: 24,
+        createdBy: admin._id,
+      }),
+    ),
+  )
+
+  const allResponse = await fetch(`${baseUrl}/api/v1/tournaments?status=&gameCompatibility=&mode=`)
+  assert.equal(allResponse.status, 200)
+  const allItems = (await allResponse.json()).tournaments.filter((item) =>
+    item.title.startsWith('Lifecycle Filter '),
+  )
+  assert.deepEqual(allItems.map((item) => item.status).sort(), [
+    'COMPLETED',
+    'ONGOING',
+    'REGISTRATION_OPEN',
+    'UPCOMING',
+  ])
+  assert.ok(allItems.some((item) => item.id === tournaments[0]._id.toString()))
+  assert.equal(
+    allItems.some((item) => item.status === 'DRAFT'),
+    false,
+  )
+  assert.equal(
+    allItems.some((item) => item.status === 'CANCELLED'),
+    false,
+  )
+
+  const upcomingResponse = await fetch(
+    `${baseUrl}/api/v1/tournaments?status=UPCOMING&gameCompatibility=&mode=`,
+  )
+  const upcomingItems = (await upcomingResponse.json()).tournaments.filter((item) =>
+    item.title.startsWith('Lifecycle Filter '),
+  )
+  assert.equal(upcomingResponse.status, 200)
+  assert.deepEqual(
+    upcomingItems.map((item) => item.id),
+    [tournaments[0]._id.toString()],
+  )
+
+  const completedResponse = await fetch(`${baseUrl}/api/v1/tournaments?status=COMPLETED`)
+  const completedItems = (await completedResponse.json()).tournaments.filter((item) =>
+    item.title.startsWith('Lifecycle Filter '),
+  )
+  assert.equal(completedResponse.status, 200)
+  assert.deepEqual(
+    completedItems.map((item) => item.id),
+    [tournaments[3]._id.toString()],
+  )
+
+  const combinedResponse = await fetch(
+    `${baseUrl}/api/v1/tournaments?search=Lifecycle%20Filter%20Upcoming&status=UPCOMING&gameCompatibility=FFI&mode=SOLO`,
+  )
+  const combinedItems = (await combinedResponse.json()).tournaments
+  assert.equal(combinedResponse.status, 200)
+  assert.deepEqual(
+    combinedItems.map((item) => item.id),
+    [tournaments[0]._id.toString()],
+  )
+
+  const secondPageResponse = await fetch(`${baseUrl}/api/v1/tournaments?limit=2&page=2`)
+  const secondPageItems = (await secondPageResponse.json()).tournaments
+  assert.equal(secondPageResponse.status, 200)
+  assert.equal(secondPageItems.length, 2)
 })
 
 test('Super Admin can inspect and manage draft/cancelled tournaments while public filters stay constrained', async () => {

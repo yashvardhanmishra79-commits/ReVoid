@@ -651,9 +651,41 @@ export async function updateRegistrationStatus(actorId, registrationId, status) 
 }
 
 export async function getTournamentMatches(tournamentId, userId = null, role = null) {
-  await assertPublicTournamentVisible(tournamentId)
-  const matches = await Match.find({ tournament: tournamentId }).sort({ scheduledAt: 1 })
   const isAdmin = role === 'SUPER_ADMIN'
+  if (isAdmin) {
+    if (!(await Tournament.exists({ _id: tournamentId }))) {
+      throw new HttpError(404, 'Tournament not found')
+    }
+  } else {
+    await assertPublicTournamentVisible(tournamentId)
+  }
+  const matches = await Match.find({ tournament: tournamentId }).sort({ scheduledAt: 1 })
+  const results = isAdmin
+    ? await MatchResult.find({ match: { $in: matches.map((match) => match._id) } })
+        .populate({
+          path: 'registration',
+          select: 'teamName user',
+          populate: { path: 'user', select: 'username displayName' },
+        })
+        .lean()
+    : []
+  const resultsByMatch = new Map()
+  for (const result of results) {
+    const matchId = result.match.toString()
+    const existing = resultsByMatch.get(matchId) ?? []
+    existing.push({
+      registrationId: result.registration?._id?.toString() ?? result.registration?.toString(),
+      participant:
+        result.registration?.teamName ??
+        result.registration?.user?.displayName ??
+        result.registration?.user?.username ??
+        'Unknown participant',
+      placement: result.placement,
+      kills: result.kills,
+      points: result.points,
+    })
+    resultsByMatch.set(matchId, existing)
+  }
   const isParticipant =
     Boolean(userId) &&
     Boolean(
@@ -674,6 +706,7 @@ export async function getTournamentMatches(tournamentId, userId = null, role = n
     roomId: canViewCredentials ? (match.roomId ?? null) : null,
     roomPassword: canViewCredentials ? (match.roomPassword ?? null) : null,
     notes: match.notes ?? null,
+    ...(isAdmin ? { results: resultsByMatch.get(match._id.toString()) ?? [] } : {}),
   }))
 }
 
@@ -906,7 +939,7 @@ export async function updateTournament(actorId, tournamentId, input) {
   const nextStartAt = input.startAt ?? current.startAt
   const nextRegistrationEndsAt = input.registrationEndsAt ?? current.registrationEndsAt
   if (nextRegistrationEndsAt > nextStartAt) {
-    throw new HttpError(400, 'Registration end must be before tournament start')
+    throw new HttpError(400, 'Registration must close on or before the tournament start time')
   }
   if (input.maxParticipants !== undefined) {
     const updated = await Tournament.findOneAndUpdate(
