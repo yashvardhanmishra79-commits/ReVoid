@@ -95,6 +95,8 @@ rate limiting. JSON and URL-encoded bodies are limited to 10 KB.
 
 ## Unified player profile
 
+Profile picture/banner uploads use short-lived, user-bound Cloudinary signatures. The API secret is never sent to the browser. Image URLs require HTTPS and profile themes are allow-listed.
+
 Every account has one unified player profile. FFI and FFM compatibility is a
 tournament configuration concern and must never create separate profiles or
 authentication accounts.

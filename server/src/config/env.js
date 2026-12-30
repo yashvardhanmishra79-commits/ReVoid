@@ -78,6 +78,10 @@ const optionalUrlSchema = z.preprocess(
   (value) => (value === '' ? undefined : value),
   urlSchema.optional(),
 )
+const optionalTextSchema = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().trim().min(1).optional(),
+)
 
 const namedTrustProxyValues = new Set(['loopback', 'linklocal', 'uniquelocal'])
 
@@ -208,6 +212,14 @@ export const environmentSchema = z
     ),
     PASSWORD_RESET_TOKEN_TTL_MS: z.coerce.number().int().positive().default(3_600_000),
     EMAIL_VERIFICATION_TOKEN_TTL_MS: z.coerce.number().int().positive().default(86_400_000),
+    CLOUDINARY_CLOUD_NAME: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().trim().regex(/^[a-z0-9-]+$/i).optional(),
+    ),
+    CLOUDINARY_API_KEY: optionalTextSchema,
+    CLOUDINARY_API_SECRET: optionalTextSchema,
+    CLOUDINARY_AVATAR_UPLOAD_PRESET: optionalTextSchema,
+    CLOUDINARY_BANNER_UPLOAD_PRESET: optionalTextSchema,
   })
   .superRefine((value, context) => {
     if (value.EMAIL_PROVIDER === 'resend' && !value.EMAIL_API_KEY) {
@@ -259,6 +271,39 @@ export const environmentSchema = z
         path: ['AUTH_COOKIE_SAME_SITE'],
         message: 'SameSite=None requires secure authentication cookies',
       })
+    }
+
+    if (value.NODE_ENV === 'production') {
+      for (const [field, url] of [
+        ['CLIENT_URL', value.CLIENT_URL],
+        ['PASSWORD_RESET_URL', value.PASSWORD_RESET_URL],
+        ['EMAIL_VERIFICATION_URL', value.EMAIL_VERIFICATION_URL],
+      ]) {
+        if (new URL(url).protocol !== 'https:') {
+          context.addIssue({ code: 'custom', path: [field], message: field + ' must use HTTPS in production' })
+        }
+      }
+      if (value.EMAIL_PROVIDER !== 'resend' || !value.EMAIL_API_KEY) {
+        context.addIssue({ code: 'custom', path: ['EMAIL_PROVIDER'], message: 'Configure a working Resend email provider in production' })
+      }
+      if (value.EMAIL_FROM.endsWith('.local')) {
+        context.addIssue({ code: 'custom', path: ['EMAIL_FROM'], message: 'EMAIL_FROM must use a verified sender domain' })
+      }
+    }
+
+    const cloudinaryValues = [
+      value.CLOUDINARY_CLOUD_NAME,
+      value.CLOUDINARY_API_KEY,
+      value.CLOUDINARY_API_SECRET,
+      value.CLOUDINARY_AVATAR_UPLOAD_PRESET,
+      value.CLOUDINARY_BANNER_UPLOAD_PRESET,
+    ]
+    const configuredCloudinaryValues = cloudinaryValues.filter(Boolean).length
+    if (configuredCloudinaryValues > 0 && configuredCloudinaryValues !== cloudinaryValues.length) {
+      context.addIssue({ code: 'custom', path: ['CLOUDINARY_CLOUD_NAME'], message: 'Configure all five Cloudinary variables together' })
+    }
+    if (value.NODE_ENV === 'production' && configuredCloudinaryValues !== cloudinaryValues.length) {
+      context.addIssue({ code: 'custom', path: ['CLOUDINARY_CLOUD_NAME'], message: 'Cloudinary credentials and signed upload presets are required in production' })
     }
 
     if (value.CSRF_COOKIE_SAME_SITE === 'none' && !value.CSRF_COOKIE_SECURE) {

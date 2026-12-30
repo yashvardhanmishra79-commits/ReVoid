@@ -98,6 +98,8 @@ accessible.
 - Admin is SUPER_ADMIN-only in frontend routing and backend role middleware.
 - `/api/v1/admin/me` is a real role-authorized backend endpoint.
 - Unified player profile reads come from `/auth/me`; updates use `/users/me`.
+- Profile media uses short-lived Cloudinary signed-upload signatures; only HTTPS image URLs are persisted.
+- Player appearance includes avatar, banner, bio and an allow-listed accent theme.
 
 ## Planned modules
 

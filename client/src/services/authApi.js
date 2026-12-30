@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { api, setCsrfToken } from './api.js'
 
 function updateCsrfToken(response) {
@@ -43,6 +44,41 @@ export async function logout() {
 export async function updateProfile(input) {
   const response = await api.patch('/users/me', input)
   return response.data.user
+}
+
+export async function uploadProfileImage(file, kind) {
+  const limits = { avatar: 3 * 1024 * 1024, banner: 5 * 1024 * 1024 }
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+  if (!limits[kind] || !allowedTypes.includes(file.type) || file.size > limits[kind]) {
+    throw new Error(kind === 'avatar'
+      ? 'Choose a JPG, PNG or WebP avatar smaller than 3 MB.'
+      : 'Choose a JPG, PNG or WebP banner smaller than 5 MB.')
+  }
+
+  const signatureResponse = await api.post('/users/me/media-signature', { kind })
+  const signature = signatureResponse.data
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('api_key', signature.apiKey)
+  formData.append('timestamp', String(signature.timestamp))
+  formData.append('signature', signature.signature)
+  formData.append('public_id', signature.publicId)
+  formData.append('upload_preset', signature.uploadPreset)
+
+  const uploadResponse = await axios.post(signature.uploadUrl, formData, { timeout: 30_000 })
+  const uploadedUrl = new URL(uploadResponse.data?.secure_url)
+  if (
+    uploadedUrl.protocol !== 'https:' ||
+    uploadedUrl.hostname !== 'res.cloudinary.com' ||
+    !uploadedUrl.pathname.startsWith('/' + signature.cloudName + '/image/upload/') ||
+    uploadResponse.data?.public_id !== signature.publicId
+  ) {
+    throw new Error('Image provider returned an unexpected image URL')
+  }
+
+  const field = kind === 'avatar' ? 'avatar' : 'banner'
+  const profileResponse = await api.patch('/users/me', { [field]: uploadedUrl.toString() })
+  return profileResponse.data.user
 }
 
 export async function changePassword(input) {

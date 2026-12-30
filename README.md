@@ -13,7 +13,7 @@ This repository contains the project foundation and authentication/user-account 
 - ESLint, accessibility linting, Prettier and Node test configuration
 - Architecture and security documentation
 - Secure HttpOnly JWT cookie authentication
-- Unified player profile
+- Customizable player profiles with avatar/banner uploads and accent themes
 - Password change and reset architecture
 - Email verification architecture
 - CSRF protection
@@ -24,8 +24,7 @@ This repository contains the project foundation and authentication/user-account 
 - Protected dashboard and Super Admin routes
 - Backend Super Admin session verification endpoint
 
-Tournament registration, payments, match management, results,
-leaderboards, and tournament administrative business logic are intentionally not implemented.
+Tournament discovery, registration, match management, results, leaderboards and Super Admin operations are implemented. Real-money payments and payouts remain disabled.
 
 ## Technology stack
 
@@ -266,6 +265,10 @@ For interactive provisioning, run the command from a TTY and enter the password
 through masked input. `SUPER_ADMIN_PASSWORD_FILE` supports a secret-manager or
 file workflow. Environment-variable password fallback remains supported for
 automation but can leak through shell history/process inspection.
+
+## Profile image uploads
+
+Production requires Cloudinary credentials and two signed upload presets. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_AVATAR_UPLOAD_PRESET` and `CLOUDINARY_BANNER_UPLOAD_PRESET`. Create both presets as signed presets in Cloudinary, restrict them to image uploads and JPG/PNG/WebP formats, set avatar/banner size limits to 3 MB/5 MB, and constrain the folder to `players/`. The API issues short-lived, user-specific signatures; the API secret never reaches the browser.
 
 ## Email provider status
 

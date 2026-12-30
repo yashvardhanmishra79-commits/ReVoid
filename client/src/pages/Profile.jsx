@@ -7,12 +7,12 @@ import { useAuth } from '../hooks/useAuth.js'
 import { getApiErrorMessage } from '../services/api.js'
 
 export default function Profile() {
-  const { user, updateProfile, changePassword, requestEmailVerification } = useAuth()
+  const { user, updateProfile, uploadProfileImage, changePassword, requestEmailVerification } = useAuth()
   const [profile, setProfile] = useState(() => ({
     displayName: user?.displayName ?? '',
     ign: user?.ign ?? '',
     freeFireUid: user?.freeFireUid ?? '',
-    avatar: user?.avatar ?? '',
+    profileTheme: user?.profileTheme ?? 'violet',
     bio: user?.bio ?? '',
   }))
   const [passwords, setPasswords] = useState({
@@ -25,12 +25,30 @@ export default function Profile() {
   const [success, setSuccess] = useState('')
   const [profileLoading, setProfileLoading] = useState(false)
   const [passwordLoading, setPasswordLoading] = useState(false)
+  const [uploadingKind, setUploadingKind] = useState('')
 
   function updateProfileField(event) {
     setProfile((current) => ({
       ...current,
       [event.target.name]: event.target.value,
     }))
+  }
+
+  async function handleImageUpload(event, kind) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setProfileError('')
+    setSuccess('')
+    setUploadingKind(kind)
+    try {
+      await uploadProfileImage(file, kind)
+      setSuccess(kind === 'avatar' ? 'Profile picture updated.' : 'Profile banner updated.')
+    } catch (error) {
+      setProfileError(getApiErrorMessage(error, 'Unable to upload image'))
+    } finally {
+      setUploadingKind('')
+    }
   }
 
   async function saveProfile(event) {
@@ -45,11 +63,6 @@ export default function Profile() {
 
     if (profile.freeFireUid && !/^\d{8,20}$/.test(profile.freeFireUid)) {
       setProfileError('Free Fire UID must contain 8 to 20 digits')
-      return
-    }
-
-    if (profile.avatar && !/^https?:\/\/[^\s]+$/i.test(profile.avatar)) {
-      setProfileError('Avatar must be a valid HTTP or HTTPS URL')
       return
     }
 
@@ -166,14 +179,39 @@ export default function Profile() {
             onChange={updateProfileField}
             hint="Use 8 to 20 digits."
           />
-          <FormField
-            id="profile-avatar"
-            name="avatar"
-            label="Avatar URL"
-            type="url"
-            value={profile.avatar}
-            onChange={updateProfileField}
-          />
+          <div className="space-y-3 rounded-xl border border-[#272733] p-4">
+            <div>
+              <p className="text-sm font-medium text-[#F5F3FF]">Profile picture</p>
+              <p className="mt-1 text-xs text-[#A1A1AA]">JPG, PNG or WebP · max 3 MB</p>
+            </div>
+            <div className="flex items-center gap-4">
+              {user?.avatar ? <img src={user.avatar} alt="Current profile picture" className="h-20 w-20 rounded-2xl object-cover" /> : <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#8B5CF6]/15 text-2xl font-semibold text-[#C4B5FD]">{(user?.displayName || user?.username || '?').slice(0, 1).toUpperCase()}</div>}
+              <label className="cursor-pointer rounded-xl border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#C4B5FD]">
+                {uploadingKind === 'avatar' ? 'Uploading…' : 'Upload picture'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={Boolean(uploadingKind)} onChange={(event) => handleImageUpload(event, 'avatar')} />
+              </label>
+            </div>
+          </div>
+          <div className="space-y-3 rounded-xl border border-[#272733] p-4">
+            <div>
+              <p className="text-sm font-medium text-[#F5F3FF]">Profile banner</p>
+              <p className="mt-1 text-xs text-[#A1A1AA]">JPG, PNG or WebP · max 5 MB</p>
+            </div>
+            {user?.banner ? <img src={user.banner} alt="Current profile banner" className="h-28 w-full rounded-xl object-cover" /> : <div className="h-28 w-full rounded-xl bg-gradient-to-r from-[#24134B] via-[#31205E] to-[#102B4F]" />}
+            <label className="inline-flex cursor-pointer rounded-xl border border-[#8B5CF6]/50 px-4 py-2 text-sm font-semibold text-[#C4B5FD]">
+              {uploadingKind === 'banner' ? 'Uploading…' : 'Upload banner'}
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={Boolean(uploadingKind)} onChange={(event) => handleImageUpload(event, 'banner')} />
+            </label>
+          </div>
+          <div>
+            <label htmlFor="profile-theme" className="text-sm font-medium text-[#F5F3FF]">Profile accent</label>
+            <select id="profile-theme" name="profileTheme" value={profile.profileTheme} onChange={updateProfileField} className="mt-2 min-h-11 w-full rounded-xl border border-[#272733] bg-[#09090D] px-4 text-sm text-[#F5F3FF] outline-none focus:border-[#8B5CF6]">
+              <option value="violet">Violet</option>
+              <option value="blue">Blue</option>
+              <option value="crimson">Crimson</option>
+              <option value="gold">Gold</option>
+            </select>
+          </div>
           <div>
             <label htmlFor="profile-bio" className="text-sm font-medium text-[#F5F3FF]">
               Bio
@@ -190,7 +228,7 @@ export default function Profile() {
           </div>
           <button
             type="submit"
-            disabled={profileLoading}
+            disabled={profileLoading || Boolean(uploadingKind)}
             className="min-h-11 w-full rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-semibold text-white hover:bg-[#7C3AED] disabled:opacity-60"
           >
             {profileLoading ? 'Saving…' : 'Save profile'}

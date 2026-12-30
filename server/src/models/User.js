@@ -66,19 +66,28 @@ const userSchema = new Schema(
       maxlength: 2048,
       validate: {
         validator(value) {
-          if (!value) {
-            return true
-          }
-
-          try {
-            const url = new URL(value)
-            return url.protocol === 'http:' || url.protocol === 'https:'
-          } catch {
-            return false
-          }
+          if (!value) return true
+          try { return new URL(value).protocol === 'https:' } catch { return false }
         },
-        message: 'Avatar must be a valid HTTP or HTTPS URL',
+        message: 'Avatar must be a valid HTTPS URL',
       },
+    },
+    banner: {
+      type: String,
+      trim: true,
+      maxlength: 2048,
+      validate: {
+        validator(value) {
+          if (!value) return true
+          try { return new URL(value).protocol === 'https:' } catch { return false }
+        },
+        message: 'Banner must be a valid HTTPS URL',
+      },
+    },
+    profileTheme: {
+      type: String,
+      enum: ['violet', 'blue', 'crimson', 'gold'],
+      default: 'violet',
     },
     bio: {
       type: String,
